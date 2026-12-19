@@ -2,7 +2,10 @@ import { useState, useEffect } from "react";
 import { Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { ListChecks } from "lucide-react";
+import { Link } from "react-router-dom";
+import LegalPage from "./pages/LegalPage.jsx";
 import Header from "./components/Header.jsx";
+import Sidebar from "./components/Sidebar.jsx";
 import Browse from "./pages/Browse.jsx";
 import HostelDetail from "./pages/HostelDetail.jsx";
 import Login from "./pages/Login.jsx";
@@ -32,6 +35,7 @@ export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
   const isAdminArea = location.pathname.startsWith("/admin");
+  const showSidebar = ["/", "/storage", "/apartments"].includes(location.pathname);
 
   // A 401 anywhere (expired token) clears the session; send them to log in and bring them back.
   useEffect(() => {
@@ -48,9 +52,13 @@ export default function App() {
       <NoIndex />
       {!isAdminArea && <Header user={user} onLogout={() => setUser(null)} />}
 
-      <main>
+      <div className={showSidebar ? "lg:flex" : ""}>
+      {showSidebar && <Sidebar />}
+      <main className="flex-1 min-w-0">
         <Routes>
-          <Route path="/" element={<Browse />} />
+          <Route path="/" element={<Browse category="hostel" />} />
+          <Route path="/storage" element={<Browse category="storage" />} />
+          <Route path="/apartments" element={<Browse category="apartment" />} />
           <Route path="/hostels/:id" element={<HostelDetail />} />
           <Route path="/login" element={<Login onAuthed={setUser} />} />
           <Route path="/signup" element={<Signup onAuthed={setUser} />} />
@@ -68,14 +76,23 @@ export default function App() {
             path="/payment-callback"
             element={<RequireAuth role="student"><PaymentCallback /></RequireAuth>}
           />
+          <Route path="/terms" element={<LegalPage page="terms" />} />
+          <Route path="/privacy" element={<LegalPage page="privacy" />} />
+          <Route path="/refund-policy" element={<LegalPage page="refund" />} />
           <Route path="/admin/login" element={<AdminLogin />} />
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
+      </div>
 
-      {!isAdminArea && <footer className="px-6 sm:px-10 py-8 border-t border-ink/10 flex items-center justify-between text-xs text-ink/40">
-        <span>StayNex · Student Hostel Booking</span>
+      {!isAdminArea && <footer className="page-x py-8 border-t border-ink/[0.07] bg-white/50 flex flex-wrap gap-3 items-center justify-between text-xs text-ink/50">
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span>StayNex · Student housing, storage & apartments</span>
+          <Link to="/terms" className="hover:text-ink">Terms</Link>
+          <Link to="/privacy" className="hover:text-ink">Privacy</Link>
+          <Link to="/refund-policy" className="hover:text-ink">Refunds</Link>
+        </span>
         <span className="flex items-center gap-1.5"><ListChecks size={13} /> 2026/27 academic year</span>
       </footer>}
     </div>

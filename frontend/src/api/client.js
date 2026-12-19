@@ -123,7 +123,7 @@ export const api = {
     return request(`/hostels${qs ? `?${qs}` : ""}`, { auth: false });
   },
   getHostel: (id) => request(`/hostels/${id}`, { auth: false }),
-  amenityOptions: () => request("/hostels/amenity-options", { auth: false }),
+  amenityOptions: (category = "hostel") => request(`/hostels/amenity-options?category=${category}`, { auth: false }),
   roommateOptions: () => request("/hostels/roommate-options", { auth: false }),
   getRoommateProfile: () => request("/auth/roommate-profile"),
   saveRoommateProfile: (payload) => request("/auth/roommate-profile", { method: "PUT", body: payload }),
@@ -134,6 +134,8 @@ export const api = {
   initializeBalancePayment: (bookingId) => request("/bookings/initialize-balance-payment", { method: "POST", body: { bookingId } }),
   verifyBalancePayment: (payload) => request("/payments/verify-balance", { method: "POST", body: payload }),
   myBookings: () => request("/bookings/mine"),
+  requestCancellation: (id, reason) => request(`/bookings/${id}/cancel-request`, { method: "POST", body: { reason } }),
+  publicSettings: () => request("/settings", { auth: false }),
 
   joinWaitlist: (roomId) => request("/waitlist/join", { method: "POST", body: { roomId } }),
   waitlistForRoom: (roomId) => request(`/waitlist/room/${roomId}`),
@@ -200,7 +202,7 @@ async function adminRequest(path, { method = "GET", body } = {}) {
   try {
     res = await fetch(`${BASE_URL}/admin${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
   } catch {
-    throw new Error("Network issue — check your connection and try again.");
+    throw new Error("Can't reach the StayNex server. Check your connection; if it persists, the site's API address (VITE_API_URL) or the server's FRONTEND_URL is misconfigured.");
   }
   const data = await res.json().catch(() => ({}));
   // 401 on anything except the login itself = expired/revoked admin session.
@@ -224,5 +226,9 @@ export const adminApi = {
   paymentsToReview: (resolved = false) => adminRequest(`/payments/needs-review?resolved=${resolved}`),
   resolvePayment: (reference, note) => adminRequest(`/payments/${encodeURIComponent(reference)}/resolve`, { method: "POST", body: { note } }),
   bookings: () => adminRequest("/bookings?limit=100"),
+  settings: () => adminRequest("/settings"),
+  saveSettings: (values) => adminRequest("/settings", { method: "PUT", body: values }),
+  cancellations: (status = "pending") => adminRequest(`/cancellations?status=${status}`),
+  decideCancellation: (id, body) => adminRequest(`/cancellations/${id}/decide`, { method: "POST", body }),
   changePassword: (currentPassword, newPassword) => adminRequest("/change-password", { method: "POST", body: { currentPassword, newPassword } }),
 };

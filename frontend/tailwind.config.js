@@ -16,6 +16,14 @@ export default {
         sky: "#8FD0F5",     // light blue for text on deep-sea backgrounds
         deep: "#04213A",    // darkest sea blue, for hero gradients
       },
+      boxShadow: {
+        soft: "0 1px 2px rgba(8,48,79,.04), 0 4px 16px -4px rgba(8,48,79,.08)",
+        lift: "0 2px 4px rgba(8,48,79,.04), 0 20px 40px -12px rgba(8,48,79,.22)",
+        glow: "0 0 0 1px rgba(201,150,44,.35), 0 8px 24px -6px rgba(201,150,44,.35)",
+      },
+      backgroundImage: {
+        "sea": "radial-gradient(1200px 500px at 85% -10%, rgba(143,208,245,.28), transparent 60%), radial-gradient(800px 400px at -5% 110%, rgba(27,111,168,.55), transparent 60%), linear-gradient(135deg, #04213A 0%, #08304F 55%, #0d4673 100%)",
+      },
       fontFamily: {
         display: ["Fraunces", "Georgia", "serif"],
         sans: ["IBM Plex Sans", "system-ui", "sans-serif"],

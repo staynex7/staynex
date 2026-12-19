@@ -10,7 +10,8 @@ import {
   MAX_VIDEO_BYTES,
   MAX_MEDIA_PER_ROOM,
 } from "../services/cloudinaryMedia.js";
-import { HOSTEL_AMENITIES, ROOM_AMENITIES, sanitizeAmenities } from "../constants/amenities.js";
+import { sanitizeAmenities } from "../constants/amenities.js";
+import { CATEGORIES, CATEGORY_KEYS } from "../constants/categories.js";
 import { KNUST_LANDMARKS } from "../constants/landmarks.js";
 import { geocode, getWalkingDistance } from "../services/openRouteService.js";
 import { notifyNextInWaitlist } from "./waitlist.js";
@@ -19,16 +20,15 @@ const router = express.Router();
 router.use(requireAuth, requireRole("manager"));
 
 // ---- input validation (reject bad input with a clear 400 instead of a database 500) ----
-const ROOM_TYPES = ["Single", "2-in-1", "3-in-1", "4-in-1"];
 const GENDER_POLICIES = ["male", "female", "mixed"];
 const BED_STATUSES = ["available", "taken", "maintenance"];
 const MAX_BEDS_PER_ROOM = 12;
 const MAX_PRICE = 1_000_000;
 
 /** Returns an error message, or null when the room fields are valid. */
-function roomFieldError({ roomCode, roomType, pricePerYear }) {
+function roomFieldError({ roomCode, roomType, pricePerYear }, roomTypes) {
   if (typeof roomCode !== "string" || !roomCode.trim() || roomCode.trim().length > 20) return "Room code is required (max 20 characters).";
-  if (!ROOM_TYPES.includes(roomType)) return `Room type must be one of: ${ROOM_TYPES.join(", ")}.`;
+  if (!roomTypes.includes(roomType)) return `Type must be one of: ${roomTypes.join(", ")}.`;
   const price = Number(pricePerYear);
   if (!Number.isFinite(price) || price <= 0 || price > MAX_PRICE) return `Price per year must be a number between 1 and ${MAX_PRICE.toLocaleString()}.`;
   return null;
@@ -42,18 +42,20 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX
 /** Create a hostel listing. Free — no subscription, ever. */
 router.post("/hostels", async (req, res) => {
   const { name, area, genderPolicy, includes, depositPct, additionalInfo } = req.body;
+  const category = req.body.category === undefined ? "hostel" : req.body.category;
+  if (!CATEGORY_KEYS.includes(category)) return res.status(400).json({ error: "Category must be hostel, storage or apartment." });
   const cleanName = typeof name === "string" ? name.trim() : "";
   const cleanArea = typeof area === "string" ? area.trim() : "";
   if (cleanName.length < 2 || cleanName.length > 120) return res.status(400).json({ error: "Hostel name is required (2-120 characters)." });
   if (cleanArea.length < 2 || cleanArea.length > 120) return res.status(400).json({ error: "Area is required (2-120 characters)." });
   if (genderPolicy !== undefined && !GENDER_POLICIES.includes(genderPolicy)) return res.status(400).json({ error: "Gender policy must be male, female or mixed." });
-  const safeAmenities = sanitizeAmenities(includes, HOSTEL_AMENITIES);
+  const safeAmenities = sanitizeAmenities(includes, CATEGORIES[category].listingAmenities);
   const safeDepositPct = Math.min(1, Math.max(0.1, Number(depositPct) || 0.35));
   const safeAdditionalInfo = (additionalInfo || "").trim().slice(0, 2000) || null;
   const result = await query(
-    `INSERT INTO hostels (manager_id, name, area, gender_policy, includes, deposit_pct, additional_info)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-    [req.user.id, cleanName, cleanArea, genderPolicy || "mixed", safeAmenities, safeDepositPct, safeAdditionalInfo]
+    `INSERT INTO hostels (manager_id, name, area, gender_policy, includes, deposit_pct, additional_info, category)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+    [req.user.id, cleanName, cleanArea, genderPolicy || "mixed", safeAmenities, safeDepositPct, safeAdditionalInfo, category]
   );
   res.status(201).json(result.rows[0]);
 });
@@ -134,12 +136,12 @@ router.post("/hostels/:id/connect-paystack", async (req, res) => {
 /** Add a room with N beds pre-created as available. */
 router.post("/hostels/:hostelId/rooms", async (req, res) => {
   const { roomCode, roomType, pricePerYear, bedCount, amenities } = req.body;
-  const safeAmenities = sanitizeAmenities(amenities, ROOM_AMENITIES);
+  const owns = await query("SELECT id, category FROM hostels WHERE id = $1 AND manager_id = $2", [req.params.hostelId, req.user.id]);
+  if (!owns.rows.length) return res.status(403).json({ error: "You don't manage this listing" });
+  const cat = CATEGORIES[owns.rows[0].category];
+  const safeAmenities = sanitizeAmenities(amenities, cat.unitAmenities);
 
-  const owns = await query("SELECT id FROM hostels WHERE id = $1 AND manager_id = $2", [req.params.hostelId, req.user.id]);
-  if (!owns.rows.length) return res.status(403).json({ error: "You don't manage this hostel" });
-
-  const fieldError = roomFieldError({ roomCode, roomType, pricePerYear });
+  const fieldError = roomFieldError({ roomCode, roomType, pricePerYear }, cat.roomTypes);
   if (fieldError) return res.status(400).json({ error: fieldError });
   const beds = Number(bedCount);
   if (!Number.isInteger(beds) || beds < 1 || beds > MAX_BEDS_PER_ROOM) {
@@ -271,16 +273,16 @@ router.patch("/hostels/:hostelId/location", async (req, res) => {
 
 router.patch("/rooms/:roomId", async (req, res) => {
   const { roomCode, roomType, pricePerYear, amenities } = req.body;
-  const safeAmenities = sanitizeAmenities(amenities, ROOM_AMENITIES);
-
   const owns = await query(
-    `SELECT r.id FROM rooms r JOIN hostels h ON h.id = r.hostel_id
+    `SELECT r.id, h.category FROM rooms r JOIN hostels h ON h.id = r.hostel_id
      WHERE r.id = $1 AND h.manager_id = $2`,
     [req.params.roomId, req.user.id]
   );
   if (!owns.rows.length) return res.status(403).json({ error: "You don't manage this room" });
+  const cat = CATEGORIES[owns.rows[0].category];
+  const safeAmenities = sanitizeAmenities(amenities, cat.unitAmenities);
 
-  const fieldError = roomFieldError({ roomCode, roomType, pricePerYear });
+  const fieldError = roomFieldError({ roomCode, roomType, pricePerYear }, cat.roomTypes);
   if (fieldError) return res.status(400).json({ error: fieldError });
 
   try {

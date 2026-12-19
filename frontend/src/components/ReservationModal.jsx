@@ -10,7 +10,8 @@ const cedis = (n) => `₵${Number(n).toLocaleString()}`;
  * server-side -> show confirmation. Paystack's authorization_url does the
  * actual card/mobile-money collection, so this modal never touches card data.
  */
-export default function ReservationModal({ room, bed, onClose, onBooked }) {
+export default function ReservationModal({ room, bed, cat, onClose, onBooked }) {
+  const periodLabel = cat?.period || "Full year";
   const [stage, setStage] = useState("loading"); // loading | review | redirecting | error
   const [hold, setHold] = useState(null);
   const [amount, setAmount] = useState(0);
@@ -55,7 +56,7 @@ export default function ReservationModal({ room, bed, onClose, onBooked }) {
           <X size={20} />
         </button>
 
-        {stage === "loading" && <p className="py-16 text-center text-ink/50">Holding your bed…</p>}
+        {stage === "loading" && <p className="py-16 text-center text-ink/50">Holding your spot…</p>}
 
         {stage === "error" && (
           <div className="py-10 text-center">
@@ -89,12 +90,12 @@ export default function ReservationModal({ room, bed, onClose, onBooked }) {
               />
               <div className="flex justify-between text-[11px] text-ink/40 mt-1">
                 <span>Min {cedis(hold.minDeposit)}</span>
-                <span>Full year {cedis(hold.pricePerYear)}</span>
+                <span>{periodLabel} {cedis(hold.pricePerYear)}</span>
               </div>
             </div>
 
             <div className="rounded-lg border border-ink/10 divide-y divide-ink/10 mb-4 font-mono text-sm">
-              <Row label="Room (full year)" value={cedis(hold.pricePerYear)} />
+              <Row label={`Price (${periodLabel.toLowerCase()})`} value={cedis(hold.pricePerYear)} />
               <Row label="Paying now" value={cedis(amount)} tone="text-forest" />
               <Row label="Balance — due before move-in" value={cedis(hold.pricePerYear - amount)} />
               <Row label="StayNex service fee" value={cedis(hold.serviceFee)} />

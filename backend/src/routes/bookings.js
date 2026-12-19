@@ -4,7 +4,7 @@ import { query, pool } from "../db/pool.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { initializeSplitTransaction, PAYSTACK_FEE_RATE, calculatePaystackFee } from "../services/paystack.js";
 import { genderBlock } from "../services/holds.js";
-import { SERVICE_FEE } from "../services/settlement.js";
+import { getServiceFee } from "../services/settings.js";
 import { httpError } from "../utils/httpError.js";
 
 const router = express.Router();
@@ -106,7 +106,7 @@ router.post("/hold", requireAuth, requireRole("student"), async (req, res) => {
     hostelName: bed.hostel_name,
     pricePerYear: Number(bed.price_per_year),
     minDeposit: Number(bed.price_per_year) * Number(bed.deposit_pct),
-    serviceFee: SERVICE_FEE,
+    serviceFee: await getServiceFee(),
     paystackFeeRate: PAYSTACK_FEE_RATE,
     holdExpiresAt: holdExpires,
   });
@@ -147,7 +147,7 @@ router.post("/initialize-payment", requireAuth, requireRole("student"), async (r
     });
   }
 
-  const subtotal = amount + SERVICE_FEE;
+  const subtotal = amount + (await getServiceFee());
   const paystackFee = calculatePaystackFee(subtotal);
   const total = subtotal + paystackFee;
   const reference = `BRG-${crypto.randomBytes(8).toString("hex")}`;
@@ -234,7 +234,8 @@ router.post("/initialize-balance-payment", requireAuth, requireRole("student"), 
  */
 router.get("/mine", requireAuth, requireRole("student"), async (req, res) => {
   const result = await query(
-    `SELECT bo.*, r.room_code, r.room_type, h.name AS hostel_name, h.area
+    `SELECT bo.*, r.room_code, r.room_type, h.name AS hostel_name, h.area,
+            (SELECT status FROM cancellation_requests cr WHERE cr.booking_id = bo.id ORDER BY created_at DESC LIMIT 1) AS cancellation_status
      FROM bookings bo
      JOIN beds be ON be.id = bo.bed_id
      JOIN rooms r ON r.id = be.room_id
@@ -244,6 +245,30 @@ router.get("/mine", requireAuth, requireRole("student"), async (req, res) => {
     [req.user.id]
   );
   res.json(result.rows);
+});
+
+/**
+ * Student asks to cancel. Nothing is refunded automatically: an admin reviews
+ * it (Cancellations tab), frees the bed and records what was refunded.
+ */
+router.post("/:id/cancel-request", requireAuth, requireRole("student"), async (req, res) => {
+  const reason = String(req.body?.reason || "").trim();
+  if (reason.length < 5 || reason.length > 500) {
+    return res.status(400).json({ error: "Please give a reason (5–500 characters)." });
+  }
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return res.status(404).json({ error: "Booking not found" });
+  const booking = (await query("SELECT id, status FROM bookings WHERE id = $1 AND student_id = $2", [req.params.id, req.user.id])).rows[0];
+  if (!booking) return res.status(404).json({ error: "Booking not found" });
+  if (!["deposit_paid", "balance_paid"].includes(booking.status)) {
+    return res.status(409).json({ error: "This booking can't be cancelled." });
+  }
+  try {
+    await query("INSERT INTO cancellation_requests (booking_id, student_id, reason) VALUES ($1,$2,$3)", [booking.id, req.user.id, reason]);
+  } catch (err) {
+    if (err.code === "23505") return res.status(409).json({ error: "You already have a pending cancellation request for this booking." });
+    throw err;
+  }
+  res.status(201).json({ ok: true });
 });
 
 export default router;

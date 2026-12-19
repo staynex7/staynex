@@ -59,7 +59,9 @@ export default function AdminDashboard() {
     { id: "overview", label: "Overview" },
     { id: "hostels", label: "Hostels", badge: pending },
     { id: "payments", label: "Payments", badge: stats?.payments_to_review || 0 },
+    { id: "cancellations", label: "Cancellations", badge: stats?.pending_cancellations || 0 },
     { id: "bookings", label: "Bookings" },
+    { id: "settings", label: "Settings" },
     { id: "account", label: "Account" },
   ];
 
@@ -115,7 +117,9 @@ export default function AdminDashboard() {
         {tab === "overview" && <Overview stats={stats} error={statsError} onRetry={loadStats} goto={setTab} />}
         {tab === "hostels" && <HostelsPanel onChanged={loadStats} />}
         {tab === "payments" && <PaymentsPanel onChanged={loadStats} />}
+        {tab === "cancellations" && <CancellationsPanel onChanged={loadStats} />}
         {tab === "bookings" && <BookingsPanel />}
+        {tab === "settings" && <SettingsPanel onSaved={loadStats} />}
         {tab === "account" && <AccountPanel />}
       </main>
     </div>
@@ -149,13 +153,16 @@ function Overview({ stats, error, onRetry, goto }) {
   }
   if (!stats) return <Spinner />;
   const pending = stats.hostels - stats.verified_hostels;
+  const semesterPast = stats.semester_start_date && new Date(stats.semester_start_date) < new Date();
   return (
     <div className="space-y-6">
-      {(pending > 0 || stats.payments_to_review > 0) && (
+      {(pending > 0 || stats.payments_to_review > 0 || stats.pending_cancellations > 0 || semesterPast) && (
         <div className="bg-gold/10 border border-gold/40 rounded-xl p-4 text-sm text-ink space-y-1">
           <p className="font-medium flex items-center gap-2"><AlertTriangle size={16} className="text-[#7a5c14]" /> Needs your attention</p>
           {pending > 0 && <p><button className="underline text-rust" onClick={() => goto("hostels")}>{pending} hostel{pending === 1 ? "" : "s"}</button> waiting for verification.</p>}
           {stats.payments_to_review > 0 && <p><button className="underline text-rust" onClick={() => goto("payments")}>{stats.payments_to_review} payment{stats.payments_to_review === 1 ? "" : "s"}</button> need a manual refund or fix.</p>}
+          {stats.pending_cancellations > 0 && <p><button className="underline text-rust" onClick={() => goto("cancellations")}>{stats.pending_cancellations} cancellation request{stats.pending_cancellations === 1 ? "" : "s"}</button> waiting for a decision.</p>}
+          {semesterPast && <p>The semester start date ({fmtDate(stats.semester_start_date)}) has passed, so new balances fall due in 7 days. <button className="underline text-rust" onClick={() => goto("settings")}>Set the next date</button>.</p>}
         </div>
       )}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -236,7 +243,7 @@ function HostelsPanel({ onChanged }) {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="font-display text-lg text-ink">{h.name}</h3>
-                <p className="text-sm text-ink/60">{h.area} · {h.gender_policy} · added {fmtDate(h.created_at)}</p>
+                <p className="text-sm text-ink/60"><span className="uppercase font-mono text-[11px] text-rust">{h.category}</span> · {h.area} · {h.gender_policy} · added {fmtDate(h.created_at)}</p>
               </div>
               <span className={`shrink-0 text-xs px-2.5 py-1 rounded-full ${h.verified ? "bg-forest/10 text-forest" : "bg-gold/15 text-[#7a5c14]"}`}>
                 {h.verified ? "Verified" : "Pending"}
@@ -428,6 +435,176 @@ function BookingsPanel() {
         </div>
       ))}
     </div>
+  );
+}
+
+/* ---------------------------- Cancellations ---------------------------- */
+
+function CancellationsPanel({ onChanged }) {
+  const [decided, setDecided] = useState(false);
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState("");
+
+  const load = useCallback(() => {
+    setRows(null);
+    setError("");
+    adminApi.cancellations(decided ? "decided" : "pending").then(setRows).catch((e) => setError(e.message));
+  }, [decided]);
+  useEffect(load, [load]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-2">
+        {[["Pending", false], ["Decided", true]].map(([label, v]) => (
+          <button key={label} type="button" onClick={() => setDecided(v)}
+            className={`px-4 py-1.5 rounded-full text-sm ${decided === v ? "bg-ink text-paper" : "bg-ink/[0.06] text-ink/70"}`}>{label}</button>
+        ))}
+      </div>
+      <p className="text-xs text-ink/60 bg-ink/[0.04] rounded-lg p-3">
+        Approving cancels the booking and frees the bed. Hostel money went straight to the manager, so agree any refund with them
+        and send it from Paystack yourself, then record the amount here. The service fee is non-refundable.
+      </p>
+      <ErrorLine>{error}</ErrorLine>
+      {!rows && !error && <Spinner />}
+      {rows && rows.length === 0 && <p className="text-center text-sm text-ink/50 py-12">Nothing here.</p>}
+      {rows && rows.map((c) => <CancellationCard key={c.id} c={c} onDecided={() => { load(); onChanged(); }} />)}
+    </div>
+  );
+}
+
+function CancellationCard({ c, onDecided }) {
+  const [note, setNote] = useState("");
+  const [refund, setRefund] = useState(String(Number(c.paid_to_hostel) || 0));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function decide(approve) {
+    setBusy(true);
+    setError("");
+    try {
+      await adminApi.decideCancellation(c.id, { approve, note, refundAmount: approve ? Number(refund) : undefined });
+      onDecided();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article className="bg-white border border-ink/10 rounded-xl p-5 text-sm space-y-2">
+      <div className="flex flex-wrap justify-between gap-2">
+        <p className="font-display text-lg text-ink">{c.student_name} <span className="text-sm text-ink/50 font-sans">· {c.hostel_name} {c.room_code}</span></p>
+        <p className="text-xs text-ink/50">{fmtDate(c.created_at)}</p>
+      </div>
+      <p className="text-ink">&ldquo;{c.reason}&rdquo;</p>
+      <p className="text-ink/70">
+        Paid to hostel {cedis(c.paid_to_hostel)} · service fee {cedis(c.service_fee)} · booking {c.booking_status.replace("_", " ")}
+      </p>
+      <p className="text-ink/70">
+        Student <a className="text-rust hover:underline" href={`tel:${c.student_phone}`}>{c.student_phone}</a> · Manager {c.manager_name}{" "}
+        <a className="text-rust hover:underline" href={`tel:${c.manager_phone}`}>{c.manager_phone}</a>
+      </p>
+      {c.status !== "pending" ? (
+        <p className={c.status === "approved" ? "text-forest" : "text-ink/60"}>
+          {c.status === "approved" ? `Approved${c.refund_amount != null ? `, refund ${cedis(c.refund_amount)}` : ""}` : "Rejected"} {fmtDate(c.decided_at)}: {c.admin_note}
+        </p>
+      ) : (
+        <div className="pt-2 space-y-2">
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input aria-label="Decision note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note, e.g. Agreed with manager, refunded ₵400"
+              className="flex-1 border border-ink/15 rounded-lg px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-rust" />
+            <label className="flex items-center gap-2 text-xs text-ink/60">Refund ₵
+              <input type="number" min="0" step="0.01" value={refund} onChange={(e) => setRefund(e.target.value)}
+                className="w-28 border border-ink/15 rounded-lg px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-rust" />
+            </label>
+          </div>
+          <div className="flex gap-2">
+            <button type="button" disabled={busy || note.trim().length < 3} onClick={() => decide(true)}
+              className="bg-ink text-paper rounded-full px-5 py-2 text-sm font-medium hover:bg-rust disabled:opacity-50">Approve &amp; free bed</button>
+            <button type="button" disabled={busy || note.trim().length < 3} onClick={() => decide(false)}
+              className="border border-ink/20 rounded-full px-5 py-2 text-sm text-ink/70 hover:bg-ink/5 disabled:opacity-50">Reject</button>
+          </div>
+        </div>
+      )}
+      <ErrorLine>{error}</ErrorLine>
+    </article>
+  );
+}
+
+/* ------------------------------ Settings ------------------------------ */
+
+const SETTING_GROUPS = [
+  { title: "Money & dates", keys: ["service_fee", "semester_start_date"] },
+  { title: "Security", keys: ["auth_rate_limit"] },
+  { title: "Support contact", keys: ["support_email", "support_phone"] },
+  { title: "Legal pages", hint: "Blank line = new paragraph. Start a line with \"# \" for a heading. Shown at /terms, /privacy and /refund-policy.", keys: ["terms_text", "privacy_text", "refund_text"] },
+];
+
+function SettingsPanel({ onSaved }) {
+  const [data, setData] = useState(null);
+  const [form, setForm] = useState({});
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    adminApi.settings().then((d) => { setData(d); setForm(Object.fromEntries(Object.entries(d.values).map(([k, v]) => [k, String(v ?? "")]))); }).catch((e) => setError(e.message));
+  }, []);
+
+  if (error && !data) return <ErrorLine>{error}</ErrorLine>;
+  if (!data) return <Spinner />;
+
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true); setError(""); setSaved(false);
+    try {
+      await adminApi.saveSettings(form);
+      setSaved(true);
+      onSaved();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const inputCls = "w-full border border-ink/15 rounded-lg px-3 py-2 text-sm bg-white outline-none focus-visible:ring-2 focus-visible:ring-rust";
+
+  return (
+    <form onSubmit={save} className="space-y-8 max-w-2xl">
+      {SETTING_GROUPS.map((g) => (
+        <section key={g.title} className="space-y-4">
+          <div>
+            <h3 className="font-display text-lg text-ink">{g.title}</h3>
+            {g.hint && <p className="text-xs text-ink/50 mt-1">{g.hint}</p>}
+          </div>
+          {g.keys.map((k) => {
+            const d = data.defs[k];
+            return (
+              <div key={k}>
+                <label htmlFor={`set-${k}`} className="block text-sm text-ink/70 mb-1">{d.label}</label>
+                {d.type === "longtext" ? (
+                  <textarea id={`set-${k}`} rows={10} className={inputCls} value={form[k] ?? ""} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+                ) : (
+                  <input
+                    id={`set-${k}`} className={inputCls} value={form[k] ?? ""} onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+                    type={d.type === "date" ? "date" : d.type === "number" ? "number" : "text"} min={d.min} max={d.type === "number" ? d.max : undefined}
+                  />
+                )}
+              </div>
+            );
+          })}
+        </section>
+      ))}
+      <div className="flex items-center gap-4">
+        <button type="submit" disabled={busy} className="bg-ink text-paper rounded-full px-6 py-2.5 text-sm font-medium hover:bg-rust disabled:opacity-60 flex items-center gap-2">
+          {busy && <Loader2 size={14} className="animate-spin" />} Save settings
+        </button>
+        {saved && <span className="text-sm text-forest flex items-center gap-1"><CheckCircle2 size={15} /> Saved</span>}
+      </div>
+      <ErrorLine>{error}</ErrorLine>
+      <p className="text-xs text-ink/50">The service fee applies to new bookings only; existing bookings keep the fee they were charged. Legal text is your own responsibility, so have a Ghanaian lawyer review it before launch.</p>
+    </form>
   );
 }
 

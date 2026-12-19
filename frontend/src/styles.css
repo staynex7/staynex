@@ -3,7 +3,33 @@
 @tailwind utilities;
 
 @layer base {
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
   body {
-    @apply bg-paper text-ink;
+    @apply bg-paper text-ink antialiased;
+    font-feature-settings: "ss01", "cv11";
   }
+  h1, h2, h3 { letter-spacing: -0.015em; text-wrap: balance; }
+  ::selection { background: rgba(201, 150, 44, 0.3); }
+  :focus-visible { outline: 2px solid #1B6FA8; outline-offset: 2px; }
+  input, select, textarea { @apply bg-white; }
+}
+
+@layer components {
+  /* Premium surface used by cards, panels and list rows. */
+  .surface { @apply bg-white border border-ink/[0.07] rounded-2xl shadow-soft; }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-ink text-white px-6 py-2.5 text-sm font-medium
+           shadow-soft transition-all hover:bg-rust hover:shadow-lift active:scale-[0.98] disabled:opacity-60;
+  }
+  .btn-gold {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-gold text-deep px-6 py-2.5 text-sm font-semibold
+           transition-all hover:shadow-glow active:scale-[0.98];
+  }
+  .eyebrow { @apply font-mono text-[11px] uppercase tracking-[0.18em]; }
+  .page-x { @apply px-5 sm:px-8 lg:px-10; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }

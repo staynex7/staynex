@@ -14,6 +14,9 @@ import waitlistRoutes from "./routes/waitlist.js";
 import managerRoutes from "./routes/manager.js";
 import adminRoutes from "./routes/admin.js";
 import crypto from "crypto";
+import { ensureAdmin } from "./services/adminBootstrap.js";
+import { query } from "./db/pool.js";
+import { getSettings, getSettingSync } from "./services/settings.js";
 import { startReminderJobs, runAllJobs } from "./services/reminders.js";
 
 const app = express();
@@ -31,7 +34,7 @@ app.use(helmet());
 // set FRONTEND_URL in .env once you know it (e.g. https://staynex.vercel.app).
 const allowedOrigins = (process.env.FRONTEND_URL || "")
   .split(",")
-  .map((s) => s.trim())
+  .map((s) => s.trim().replace(/\/+$/, ""))
   .filter(Boolean);
 
 app.use(
@@ -55,7 +58,7 @@ app.use(express.json({ limit: "200kb" }));
 // stuffing / brute-force login attempts would land.
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 20,
+  limit: () => getSettingSync("auth_rate_limit"),
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many attempts. Please wait a few minutes and try again." },
@@ -70,7 +73,16 @@ const generalLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-app.get("/health", (req, res) => res.json({ ok: true }));
+// Checks the database too, and says whether an admin exists (never who) so a
+// "can't sign in to admin" problem can be diagnosed from the browser.
+app.get("/health", async (req, res) => {
+  try {
+    const admins = (await query("SELECT count(*)::int AS n FROM admins")).rows[0].n;
+    res.json({ ok: true, db: true, adminConfigured: admins > 0 });
+  } catch (err) {
+    res.status(503).json({ ok: false, db: false });
+  }
+});
 
 /**
  * Render's free tier puts the service to sleep, and in-process cron doesn't
@@ -87,6 +99,15 @@ app.post("/api/internal/run-jobs", async (req, res) => {
   if (!ok) return res.status(401).json({ error: "Unauthorized" });
   await runAllJobs();
   res.json({ ok: true });
+});
+
+// Public, read-only: fee, support contact and legal text (all editable in admin).
+app.get("/api/settings", async (req, res) => {
+  const s = await getSettings();
+  res.json({
+    serviceFee: s.service_fee, supportEmail: s.support_email, supportPhone: s.support_phone,
+    terms: s.terms_text, privacy: s.privacy_text, refund: s.refund_text,
+  });
 });
 
 app.use("/api/auth", authLimiter, authRoutes);
@@ -119,6 +140,8 @@ if (process.env.NODE_ENV !== "test") {
   const PORT = process.env.PORT || 4000;
   app.listen(PORT, () => {
     console.log(`StayNex API running on port ${PORT}`);
+    getSettings();
+    ensureAdmin();
     startReminderJobs();
   });
 }

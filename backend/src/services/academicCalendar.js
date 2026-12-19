@@ -6,10 +6,11 @@
 // begins the academic year on Tuesday, October 13, 2026.
 // Source: KNUST College of Engineering's official calendar page, corroborated
 // by KNUST's own notice as reported by MyJoyOnline (both, checked July 2026).
-const DEFAULT_SEMESTER_START = "2026-10-13";
+import { getSettings } from "./settings.js";
 
-function getSemesterStart() {
-  return new Date(process.env.SEMESTER_START_DATE || DEFAULT_SEMESTER_START);
+// The semester start date is editable in the admin dashboard (Settings tab).
+async function getSemesterStart() {
+  return new Date((await getSettings()).semester_start_date);
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -21,8 +22,8 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
  * balance is due right at move-in, no exception, since there's no more
  * runway to chase it once someone's already living there.
  */
-export function computeBalanceDueDate(now = new Date()) {
-  const semesterStart = getSemesterStart();
+export async function computeBalanceDueDate(now = new Date()) {
+  const semesterStart = await getSemesterStart();
   const daysUntilSemester = (semesterStart - now) / MS_PER_DAY;
 
   let dueDate;

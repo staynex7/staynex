@@ -4,9 +4,9 @@ import { sendSMS, smsTemplates } from "./sms.js";
 import { sendReceiptEmail, sendManagerBookingEmail } from "./email.js";
 import { computeBalanceDueDate } from "./academicCalendar.js";
 import { genderBlock } from "./holds.js";
+import { getServiceFee } from "./settings.js";
 import { httpError } from "../utils/httpError.js";
 
-export const SERVICE_FEE = 50;
 export const GRACE_DAYS = 4;
 
 /**
@@ -111,7 +111,8 @@ async function settleDeposit(reference) {
 
     const deposit = Number(p.principal_amount);
     const balance = Math.max(0, Number(bed.price_per_year) - deposit);
-    const balanceDueDate = computeBalanceDueDate();
+    const balanceDueDate = await computeBalanceDueDate();
+    const SERVICE_FEE = await getServiceFee();
     const graceEnd = new Date(balanceDueDate);
     graceEnd.setDate(graceEnd.getDate() + GRACE_DAYS);
     // Paid in full up front -> already settled; don't strand it as deposit_paid.
@@ -193,7 +194,7 @@ async function notify(kind, outcome, reference) {
     await sendSMS(info.student_phone, smsTemplates.bookingReceipt(info.student_name, reference, booking.balance_amount, due));
     await sendReceiptEmail({
       to: info.student_email, name: info.student_name, hostelName: info.hostel_name, roomCode: info.room_code,
-      deposit: booking.deposit_amount, serviceFee: SERVICE_FEE, balance: booking.balance_amount, dueDate: due, reference,
+      deposit: booking.deposit_amount, serviceFee: booking.service_fee, balance: booking.balance_amount, dueDate: due, reference,
     });
     await sendSMS(info.manager_phone, smsTemplates.newBookingManager(info.student_name, info.room_code, booking.deposit_amount));
     await sendManagerBookingEmail({

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Receipt, Check, CalendarClock } from "lucide-react";
+import { Link } from "react-router-dom";
 import { api } from "../api/client.js";
 import LoadingState from "../components/LoadingState.jsx";
 import RoommateProfile from "../components/RoommateProfile.jsx";
@@ -12,6 +13,10 @@ export default function Dashboard() {
   const [loadError, setLoadError] = useState("");
   const [payingId, setPayingId] = useState(null);
   const [payError, setPayError] = useState("");
+  const [cancelId, setCancelId] = useState(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelError, setCancelError] = useState("");
 
   function load() {
     setLoading(true);
@@ -33,6 +38,22 @@ export default function Dashboard() {
     } catch (err) {
       setPayError(err.message || "Couldn't start payment. Try again.");
       setPayingId(null);
+    }
+  }
+
+  async function submitCancel(e) {
+    e.preventDefault();
+    setCancelBusy(true);
+    setCancelError("");
+    try {
+      await api.requestCancellation(cancelId, cancelReason);
+      setCancelId(null);
+      setCancelReason("");
+      load();
+    } catch (err) {
+      setCancelError(err.message || "Couldn't send your request.");
+    } finally {
+      setCancelBusy(false);
     }
   }
 
@@ -94,6 +115,35 @@ export default function Dashboard() {
             )}
             {b.status === "deposit_paid" && Number(b.balance_amount) <= 0 && (
               <p className="text-xs text-forest mt-3">Fully paid — nothing left owed on this booking.</p>
+            )}
+            {["deposit_paid", "balance_paid"].includes(b.status) && (
+              b.cancellation_status === "pending" ? (
+                <p className="text-xs text-ink/60 mt-3">Cancellation requested — StayNex will contact you.</p>
+              ) : cancelId === b.id ? (
+                <form onSubmit={submitCancel} className="mt-4 space-y-2">
+                  <label htmlFor={`cancel-${b.id}`} className="text-xs text-ink/60">Why do you want to cancel?</label>
+                  <textarea
+                    id={`cancel-${b.id}`} required minLength={5} maxLength={500} rows={3} value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                    className="w-full border border-ink/15 rounded-lg px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-rust"
+                  />
+                  <p className="text-xs text-ink/50">
+                    The service fee is non-refundable; refunds of hostel payments are decided case by case. See the{" "}
+                    <Link to="/refund-policy" className="text-rust hover:underline">refund policy</Link>.
+                  </p>
+                  {cancelError && <p role="alert" className="text-danger text-xs">{cancelError}</p>}
+                  <div className="flex gap-2">
+                    <button type="submit" disabled={cancelBusy} className="text-sm bg-danger text-white px-4 py-2 rounded-full disabled:opacity-50">
+                      {cancelBusy ? "Sending…" : "Send cancellation request"}
+                    </button>
+                    <button type="button" onClick={() => { setCancelId(null); setCancelError(""); }} className="text-sm text-ink/60 px-3">Never mind</button>
+                  </div>
+                </form>
+              ) : (
+                <button onClick={() => { setCancelId(b.id); setCancelError(""); }} className="mt-3 block text-xs text-ink/50 hover:text-danger underline">
+                  Request cancellation
+                </button>
+              )
             )}
           </div>
         ))}

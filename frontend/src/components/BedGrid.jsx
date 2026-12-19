@@ -13,14 +13,15 @@ import RoomMedia from "./RoomMedia.jsx";
  * aria-label + aria-pressed for screen readers, and a visible per-room
  * text summary. Buttons are keyboard-focusable with a visible focus ring.
  */
-export default function BedGrid({ rooms, onSelectRoom, managerMode, onToggleBed, onEditRoom, onDeleteRoom }) {
+export default function BedGrid({ rooms, onSelectRoom, managerMode, onToggleBed, onEditRoom, onDeleteRoom, cat }) {
+  const per = cat?.per || "/yr";
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
       {rooms.map((room) => {
         const openCount = room.beds.filter((b) => b.status === "available").length;
         const full = openCount === 0;
         return (
-          <div key={room.id} className="border border-ink/10 rounded-lg p-3 bg-white/60 flex flex-col gap-2">
+          <div key={room.id} className="surface !rounded-xl p-4 flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <span className="font-mono text-xs text-ink/60">{room.room_code}</span>
               <div className="flex items-center gap-2">
@@ -102,7 +103,7 @@ export default function BedGrid({ rooms, onSelectRoom, managerMode, onToggleBed,
             <div className="flex items-center justify-between mt-1">
               <span className="font-mono text-sm text-ink">
                 ₵{Number(room.price_per_year).toLocaleString()}
-                <span className="text-ink/40 text-xs">/yr</span>
+                <span className="text-ink/40 text-xs">{per}</span>
               </span>
               {!managerMode && (
                 <button

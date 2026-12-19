@@ -8,10 +8,13 @@ import ReservationModal from "../components/ReservationModal.jsx";
 import LoadingState from "../components/LoadingState.jsx";
 import MediaGallery from "../components/MediaGallery.jsx";
 import NotFound from "./NotFound.jsx";
+import { catOf } from "../categories.js";
+import { useSiteSettings } from "../hooks/useSiteSettings.js";
 
 export default function HostelDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const settings = useSiteSettings();
   const [hostel, setHostel] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [notFound, setNotFound] = useState(false);
@@ -52,7 +55,7 @@ export default function HostelDetail() {
 
   if (loadError) {
     return (
-      <div className="px-6 sm:px-10 py-16 text-center">
+      <div className="page-x py-16 text-center">
         <p className="text-sm text-ink/60 mb-4">{loadError}</p>
         <button
           onClick={load}
@@ -71,8 +74,10 @@ export default function HostelDetail() {
     0
   );
 
-  const pageTitle = `${hostel.name} — Student Hostel in ${hostel.area} | StayNex`;
-  const pageDescription = `Book a bed at ${hostel.name} in ${hostel.area}. View rooms, prices, amenities, and reserve your spot online with a flexible deposit.`;
+  const cat = catOf(hostel.category);
+  const noun = { hostel: "Student Hostel", storage: "Storage", apartment: "Apartment" }[cat.key];
+  const pageTitle = `${hostel.name} — ${noun} in ${hostel.area} | StayNex`;
+  const pageDescription = `Reserve a ${cat.space} at ${hostel.name} in ${hostel.area}. View prices and amenities and reserve online with a flexible deposit.`;
 
   return (
     <div>
@@ -95,21 +100,21 @@ export default function HostelDetail() {
         </script>
       </Helmet>
 
-      <div className="px-6 sm:px-10 pt-6">
-        <Link to="/" className="flex items-center gap-1.5 text-sm text-ink/50 hover:text-ink mb-6">
-          <ArrowLeft size={15} /> Back to browse
+      <div className="page-x pt-6">
+        <Link to={cat.path} className="inline-flex items-center gap-1.5 text-sm text-ink/60 hover:text-ink mb-6 bg-white border border-ink/10 rounded-full px-4 py-2 shadow-soft">
+          <ArrowLeft size={15} /> Back to {cat.label.toLowerCase()}
         </Link>
         {!hostel.verified && (
           <p role="status" className="text-sm bg-gold/15 text-[#7a5c14] rounded-lg px-4 py-3 mb-4">
-            This hostel is awaiting StayNex verification. It isn't listed publicly and can't take bookings yet.
+            This listing is awaiting StayNex verification. It isn't listed publicly and can't take bookings yet.
           </p>
         )}
       </div>
 
-      <div className="px-6 sm:px-10 pb-4 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+      <div className="page-x pb-4 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <h2 className="font-display text-3xl text-ink">{hostel.name}</h2>
+            <h2 className="font-display text-3xl sm:text-4xl text-ink">{hostel.name}</h2>
             {hostel.verified && <ShieldCheck size={20} className="text-forest" />}
           </div>
           <p className="text-sm text-ink/50 flex items-center gap-1"><MapPin size={13} /> {hostel.area}</p>
@@ -135,14 +140,14 @@ export default function HostelDetail() {
       </div>
 
       {hostel.media && hostel.media.length > 0 && (
-        <div className="px-6 sm:px-10 mb-4">
+        <div className="page-x mb-4">
           <MediaGallery initialItems={hostel.media} managerMode={false} altLabel={`${hostel.name} photo`} />
         </div>
       )}
 
       {hostel.additional_info && (
-        <div className="px-6 sm:px-10 mb-4">
-          <div className="border border-ink/10 rounded-lg p-4 bg-white/60">
+        <div className="page-x mb-4">
+          <div className="surface p-5">
             <p className="font-mono text-[11px] uppercase tracking-wide text-ink/50 mb-1.5">Good to know</p>
             <p className="text-sm text-ink/70 whitespace-pre-wrap">{hostel.additional_info}</p>
           </div>
@@ -150,31 +155,32 @@ export default function HostelDetail() {
       )}
 
       {waitlistNotice && (
-        <div className="px-6 sm:px-10">
+        <div className="page-x">
           <p className="bg-gold/10 text-[#7a5c14] text-sm rounded-lg px-4 py-3 mb-4">{waitlistNotice}</p>
         </div>
       )}
 
-      <div className="px-6 sm:px-10 pb-10 grid lg:grid-cols-[1fr_280px] gap-8 mt-2">
+      <div className="page-x pb-10 grid lg:grid-cols-[1fr_280px] gap-8 mt-2">
         <div>
           <div className="flex items-center gap-2 mb-3">
             <LayoutGrid size={16} className="text-rust" />
             <h3 className="font-mono text-xs uppercase tracking-wide text-ink/60">
-              Live floor plan — {openBeds} beds open
+              Live availability — {openBeds} {openBeds === 1 ? cat.space : cat.spaces} open
             </h3>
           </div>
-          <BedGrid rooms={hostel.rooms} onSelectRoom={handleSelectRoom} />
+          <BedGrid rooms={hostel.rooms} onSelectRoom={handleSelectRoom} cat={cat} />
           <div className="flex items-center gap-4 mt-4 text-xs text-ink/50">
             <span className="flex items-center gap-1.5"><BedDouble size={13} className="text-forest" /> Available</span>
             <span className="flex items-center gap-1.5"><BedDouble size={13} className="text-ink/25" /> Taken</span>
           </div>
         </div>
 
-        <aside className="border border-ink/10 rounded-xl p-5 bg-white/60 h-fit">
+        <aside className="surface p-6 h-fit lg:sticky lg:top-24">
           <h4 className="font-mono text-xs uppercase tracking-wide text-ink/50 mb-3">Deposit policy</h4>
           <p className="text-sm text-ink/60 leading-relaxed">
             {Math.round(hostel.deposit_pct * 100)}% deposit due to reserve, balance due before
-            move-in. A ₵50 non-refundable service fee applies at checkout.
+            move-in or drop-off. A ₵{settings?.serviceFee ?? 50} non-refundable service fee applies at checkout.{" "}
+            <Link to="/refund-policy" className="text-rust hover:underline">Refund policy</Link>
           </p>
         </aside>
       </div>
@@ -182,6 +188,7 @@ export default function HostelDetail() {
       {reserving && (
         <ReservationModal
           room={reserving.room}
+          cat={cat}
           bed={reserving.bed}
           onClose={() => setReserving(null)}
           onBooked={() => navigate("/dashboard")}

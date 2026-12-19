@@ -545,3 +545,109 @@ test("deleting a hostel with bookings is refused before anything else happens", 
   // hostel and its media row are both untouched
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM media WHERE hostel_id=$1", [h3])).rows[0].n, 1);
 });
+
+test("admin settings: validated, editable, public, and used by the fee + rate limit", { skip }, async () => {
+  const bcrypt = (await import("bcryptjs")).default;
+  await pool.query("DELETE FROM admins");
+  await pool.query("INSERT INTO admins (email, password_hash) VALUES ('boss@staynex.test', $1)", [await bcrypt.hash("a-long-admin-pass", 4)]);
+  const tok = (await call("POST", "/admin/login", { body: { email: "boss@staynex.test", password: "a-long-admin-pass" } })).data.token;
+
+  assert.equal((await call("GET", "/admin/settings", { token: A.token })).status, 403);
+  assert.equal((await call("PUT", "/admin/settings", { token: tok, body: { service_fee: -5 } })).status, 400);
+  assert.equal((await call("PUT", "/admin/settings", { token: tok, body: { semester_start_date: "soon" } })).status, 400);
+  assert.equal((await call("PUT", "/admin/settings", { token: tok, body: { nope: 1 } })).status, 400);
+
+  const put = await call("PUT", "/admin/settings", { token: tok, body: { service_fee: 75, semester_start_date: "2027-10-12", terms_text: "Be nice." } });
+  assert.equal(put.status, 200);
+  const pub = await call("GET", "/settings");
+  assert.equal(pub.data.serviceFee, 75);
+  assert.equal(pub.data.terms, "Be nice.");
+
+  // New fee flows into the hold quote and the Paystack total (350 + 75 + fee).
+  await resetBeds();
+  await pool.query("DELETE FROM waitlist_entries");
+  const h = await call("POST", "/bookings/hold", { token: A.token, body: { bedId: beds[0] } });
+  assert.equal(h.data.serviceFee, 75, JSON.stringify(h));
+  await call("POST", "/bookings/initialize-payment", { token: A.token, body: { bedId: beds[0], payAmount: 350 } });
+  assert.ok(initCalls.at(-1).amount / 100 >= 425);
+  await resetBeds();
+  await call("PUT", "/admin/settings", { token: tok, body: { service_fee: 50 } });
+});
+
+test("cancellation: student requests, admin approves (bed freed) or rejects; no duplicates", { skip }, async () => {
+  const bcrypt = (await import("bcryptjs")).default;
+  await pool.query("DELETE FROM admins");
+  await pool.query("INSERT INTO admins (email, password_hash) VALUES ('boss@staynex.test', $1)", [await bcrypt.hash("a-long-admin-pass", 4)]);
+  const tok = (await call("POST", "/admin/login", { body: { email: "boss@staynex.test", password: "a-long-admin-pass" } })).data.token;
+
+  const h4 = (await pool.query("INSERT INTO hostels (manager_id, name, area, verified) VALUES ($1,'Cancel Hall','Ayeduase',true) RETURNING id", [mgr.id])).rows[0].id;
+  const r4 = (await pool.query("INSERT INTO rooms (hostel_id, room_code, room_type, price_per_year) VALUES ($1,'C1','Single',500) RETURNING id", [h4])).rows[0].id;
+  const b4 = (await pool.query("INSERT INTO beds (room_id, bed_index, status) VALUES ($1,0,'taken') RETURNING id", [r4])).rows[0].id;
+  const bk = (await pool.query(
+    `INSERT INTO bookings (student_id, bed_id, deposit_amount, balance_amount, balance_due_date, status)
+     VALUES ($1,$2,100,400,'2027-01-01','deposit_paid') RETURNING id`, [B.id, b4])).rows[0].id;
+
+  assert.equal((await call("POST", `/bookings/${bk}/cancel-request`, { token: A.token, body: { reason: "not mine to cancel" } })).status, 404);
+  assert.equal((await call("POST", `/bookings/${bk}/cancel-request`, { token: B.token, body: { reason: "x" } })).status, 400);
+  assert.equal((await call("POST", `/bookings/${bk}/cancel-request`, { token: B.token, body: { reason: "Changed my mind about the school" } })).status, 201);
+  assert.equal((await call("POST", `/bookings/${bk}/cancel-request`, { token: B.token, body: { reason: "Changed my mind about the school" } })).status, 409);
+
+  const mine = await call("GET", "/bookings/mine", { token: B.token });
+  assert.equal(mine.data.find((x) => x.id === bk).cancellation_status, "pending");
+
+  const list = await call("GET", "/admin/cancellations", { token: tok });
+  assert.equal(list.data.length, 1);
+  const id = list.data[0].id;
+  assert.equal((await call("GET", "/admin/stats", { token: tok })).data.pending_cancellations, 1);
+  assert.equal((await call("POST", `/admin/cancellations/${id}/decide`, { token: tok, body: { approve: true, note: "" } })).status, 400);
+  assert.equal((await call("POST", `/admin/cancellations/${id}/decide`, { token: tok, body: { approve: true, refundAmount: 100, note: "Refunded via Paystack" } })).status, 200);
+  assert.equal((await call("POST", `/admin/cancellations/${id}/decide`, { token: tok, body: { approve: true, note: "again" } })).status, 404);
+
+  assert.equal((await pool.query("SELECT status FROM bookings WHERE id=$1", [bk])).rows[0].status, "cancelled");
+  assert.equal((await pool.query("SELECT status FROM beds WHERE id=$1", [b4])).rows[0].status, "available");
+  // A cancelled booking can't be cancelled again.
+  assert.equal((await call("POST", `/bookings/${bk}/cancel-request`, { token: B.token, body: { reason: "twice over please" } })).status, 409);
+});
+
+test("listing categories: storage/apartment have their own types, amenities and browse tab", { skip }, async () => {
+  const opts = await call("GET", "/hostels/amenity-options");
+  for (const gone of ["Laundry", "Salon", "Free Water", "Swimming Pool"]) assert.ok(!opts.data.hostelAmenities.includes(gone), gone);
+  for (const gone of ["Single Beds", "Gas Cooker", "Table & Chair"]) assert.ok(!opts.data.roomAmenities.includes(gone), gone);
+  assert.ok((await call("GET", "/hostels/amenity-options?category=storage")).data.roomTypes.includes("Half room"));
+
+  assert.equal((await call("POST", "/manager/hostels", { token: mgr.token, body: { name: "Bad Cat", area: "Ayeduase", category: "castle" } })).status, 400);
+  const st = await call("POST", "/manager/hostels", { token: mgr.token, body: { name: "Safe Store", area: "Ayeduase", category: "storage", includes: ["CCTV Camera", "Laundry"] } });
+  assert.equal(st.status, 201);
+  assert.deepEqual(st.data.includes, ["CCTV Camera"]); // hostel-only items are stripped
+  const sid = st.data.id;
+
+  // Hostel room types are refused on a storage listing; storage types are accepted.
+  const bad = await call("POST", `/manager/hostels/${sid}/rooms`, { token: mgr.token, body: { roomCode: "S1", roomType: "Single", pricePerYear: 200, bedCount: 2 } });
+  assert.equal(bad.status, 400);
+  const good = await call("POST", `/manager/hostels/${sid}/rooms`, { token: mgr.token, body: { roomCode: "S1", roomType: "Half room", pricePerYear: 200, bedCount: 2 } });
+  assert.equal(good.status, 201);
+
+  // Not public until verified, then only on its own tab.
+  await pool.query("UPDATE hostels SET verified = true WHERE id = $1", [sid]);
+  const names = async (q) => (await call("GET", `/hostels${q}`)).data.map((h) => h.name);
+  assert.ok((await names("?category=storage")).includes("Safe Store"));
+  assert.ok(!(await names("")).includes("Safe Store"));
+  assert.ok(!(await names("?category=apartment")).includes("Safe Store"));
+  assert.equal((await call("GET", "/hostels?category=storage")).data[0].category, "storage");
+});
+
+test("admin bootstrap: created from env on boot, never overwrites unless told to", { skip }, async () => {
+  const { ensureAdmin } = await import("../src/services/adminBootstrap.js");
+  await pool.query("DELETE FROM admins");
+  process.env.ADMIN_EMAIL = "Boot@Staynex.test"; process.env.ADMIN_PASSWORD = "bootstrap-pass-123";
+  await ensureAdmin();
+  assert.equal((await call("POST", "/admin/login", { body: { email: "boot@staynex.test", password: "bootstrap-pass-123" } })).status, 200);
+  process.env.ADMIN_PASSWORD = "different-pass-4567";
+  await ensureAdmin();
+  assert.equal((await call("POST", "/admin/login", { body: { email: "boot@staynex.test", password: "bootstrap-pass-123" } })).status, 200, "no silent overwrite");
+  process.env.ADMIN_RESET_PASSWORD = "true";
+  await ensureAdmin();
+  assert.equal((await call("POST", "/admin/login", { body: { email: "boot@staynex.test", password: "different-pass-4567" } })).status, 200);
+  delete process.env.ADMIN_RESET_PASSWORD; delete process.env.ADMIN_EMAIL; delete process.env.ADMIN_PASSWORD;
+  await pool.query("DELETE FROM admins");
+});

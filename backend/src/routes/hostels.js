@@ -1,13 +1,14 @@
 import express from "express";
 import { query } from "../db/pool.js";
-import { HOSTEL_AMENITIES, ROOM_AMENITIES } from "../constants/amenities.js";
+import { CATEGORIES, categoryOf } from "../constants/categories.js";
 import { ROOMMATE_OPTIONS } from "../constants/roommates.js";
 
 const router = express.Router();
 
 /** Powers both the manager's amenity checklists and the student filter panel. */
 router.get("/amenity-options", (req, res) => {
-  res.json({ hostelAmenities: HOSTEL_AMENITIES, roomAmenities: ROOM_AMENITIES });
+  const c = CATEGORIES[categoryOf(req.query.category)];
+  res.json({ hostelAmenities: c.listingAmenities, roomAmenities: c.unitAmenities, roomTypes: c.roomTypes });
 });
 
 router.get("/roommate-options", (req, res) => res.json(ROOMMATE_OPTIONS));
@@ -18,18 +19,20 @@ router.get("/roommate-options", (req, res) => res.json(ROOMMATE_OPTIONS));
  * is what a student picking specific must-haves would expect.
  */
 router.get("/", async (req, res) => {
+  const category = categoryOf(req.query.category);
   const { search, gender, minPrice, maxPrice, roomTypes, hostelAmenities, roomAmenities,
     rmInterests, rmSports, rmLifestyle, rmReligion } = req.query;
 
   // Only admin-verified hostels are listed. A manager sees their own listing in their dashboard.
   const conditions = ["h.verified = true"];
-  const params = [];
+  const params = [category];
+  conditions.push("h.category = $1");
 
   if (search) {
     params.push(`%${search}%`);
     conditions.push(`(h.name ILIKE $${params.length} OR h.area ILIKE $${params.length})`);
   }
-  if (gender && gender !== "any") {
+  if (category === "hostel" && gender && gender !== "any") {
     params.push(gender);
     conditions.push(`(h.gender_policy = $${params.length} OR h.gender_policy = 'mixed')`);
   }
@@ -91,7 +94,7 @@ router.get("/", async (req, res) => {
     params.push(rmReligion);
     rm.push(`u.religion = $${params.length}`);
   }
-  if (rm.length) {
+  if (category === "hostel" && rm.length) {
     conditions.push(
       `EXISTS (SELECT 1 FROM rooms r3
                JOIN beds b3 ON b3.room_id = r3.id
@@ -104,7 +107,7 @@ router.get("/", async (req, res) => {
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 
   const result = await query(
-    `SELECT h.id, h.name, h.area, h.gender_policy, h.includes, h.verified, h.landmark_distances,
+    `SELECT h.id, h.name, h.area, h.category, h.gender_policy, h.includes, h.verified, h.landmark_distances,
             (SELECT m.url FROM media m WHERE m.hostel_id = h.id AND m.resource_type = 'image' ORDER BY m.created_at LIMIT 1) AS cover_photo,
             COUNT(b.id) AS total_beds,
             COUNT(b.id) FILTER (WHERE b.status = 'available') AS open_beds,

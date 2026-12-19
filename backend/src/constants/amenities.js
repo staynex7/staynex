@@ -4,20 +4,16 @@
 
 // Property-wide — set once per hostel, applies to every room in it.
 export const HOSTEL_AMENITIES = [
-  "Free Water",
   "Security",
   "WiFi Services",
   "Generators/Plants",
   "Dry Lines",
   "Water Heater",
-  "Swimming Pool",
   "Basketball Court",
   "Gym",
   "Game/TV Room",
   "CCTV Camera",
-  "Salon",
   "Restaurant",
-  "Laundry",
   "Football Pitch",
   "Hostel Shuttle",
   "Eatery",
@@ -33,15 +29,18 @@ export const ROOM_AMENITIES = [
   "Shared Kitchen",
   "Wardrobe",
   "Balcony/Kitchen",
-  "Table & Chair",
   "AC",
   "Fridge",
   "Study Desk",
   "Bunk Beds",
-  "Single Beds",
   "Television",
-  "Gas Cooker",
 ];
+
+// Storage and apartment listings use their own checklists.
+export const STORAGE_AMENITIES = ["Security", "CCTV Camera", "Fenced Wall", "24/7 Access", "Pickup & Delivery", "Fire Safety", "Insured", "Dry / Pest-proof"];
+export const STORAGE_UNIT_AMENITIES = ["Lockable", "Shelving", "Ground Floor", "Climate Controlled"];
+export const APARTMENT_AMENITIES = ["Security", "CCTV Camera", "Fenced Wall", "WiFi Services", "Generators/Plants", "Water Heater", "Water Tank", "Parking", "Gym", "Gated Compound"];
+export const APARTMENT_UNIT_AMENITIES = ["Furnished", "Private Bathroom", "Kitchen", "Wardrobe", "Balcony/Kitchen", "AC", "Fridge", "Television", "Washing Machine"];
 
 /** Strips out anything not on the approved list — never trust client input here. */
 export function sanitizeAmenities(input, allowedList) {

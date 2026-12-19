@@ -1,3 +1,4 @@
+import { catOf, CATEGORY_LIST } from "../categories.js";
 import { useEffect, useState, useRef, useId } from "react";
 import { Wrench, Plus, Banknote, X, Trash2, ShieldCheck } from "lucide-react";
 import { api } from "../api/client.js";
@@ -145,13 +146,13 @@ export default function ManagerDashboard() {
       </div>
 
       <div className="flex items-center justify-between mb-6">
-        <h2 className="font-display text-2xl text-ink">Your hostels</h2>
+        <h2 className="font-display text-2xl text-ink">Your listings</h2>
         <button
           type="button"
           onClick={() => setShowNewHostel(true)}
           className="flex items-center gap-1.5 text-sm font-medium bg-ink text-paper px-4 py-2 rounded-full hover:bg-rust outline-none focus-visible:ring-2 focus-visible:ring-rust focus-visible:ring-offset-2"
         >
-          <Plus size={14} /> Add hostel
+          <Plus size={14} /> Add listing
         </button>
       </div>
 
@@ -274,6 +275,7 @@ export default function ManagerDashboard() {
           {active.rooms?.length ? (
             <BedGrid
               rooms={active.rooms}
+              cat={catOf(active.category)}
               managerMode
               onToggleBed={toggleBed}
               onEditRoom={setEditingRoom}
@@ -315,11 +317,12 @@ export default function ManagerDashboard() {
         <NewHostelModal onClose={() => setShowNewHostel(false)} onCreated={() => { setShowNewHostel(false); refreshHostels(); }} />
       )}
       {showNewRoom && active && (
-        <NewRoomModal hostelId={active.id} onClose={() => setShowNewRoom(false)} onCreated={() => { setShowNewRoom(false); refreshHostels(); }} />
+        <NewRoomModal hostelId={active.id} category={active.category} onClose={() => setShowNewRoom(false)} onCreated={() => { setShowNewRoom(false); refreshHostels(); }} />
       )}
       {editingRoom && (
         <NewRoomModal
           hostelId={active.id}
+          category={active.category}
           existingRoom={editingRoom}
           onClose={() => setEditingRoom(null)}
           onCreated={() => { setEditingRoom(null); refreshHostels(); }}
@@ -499,13 +502,13 @@ function ConnectPaystackForm({ hostelId, onDone }) {
 }
 
 function NewHostelModal({ onClose, onCreated }) {
-  const [form, setForm] = useState({ name: "", area: "", genderPolicy: "mixed", depositPct: 0.35, includes: [], additionalInfo: "" });
+  const [form, setForm] = useState({ category: "hostel", name: "", area: "", genderPolicy: "mixed", depositPct: 0.35, includes: [], additionalInfo: "" });
   const [error, setError] = useState("");
   const [amenityOptions, setAmenityOptions] = useState([]);
 
   useEffect(() => {
-    api.amenityOptions().then((opts) => setAmenityOptions(opts.hostelAmenities)).catch(() => {});
-  }, []);
+    api.amenityOptions(form.category).then((opts) => setAmenityOptions(opts.hostelAmenities)).catch(() => {});
+  }, [form.category]);
 
   function toggleAmenity(item) {
     setForm((f) => ({
@@ -526,11 +529,21 @@ function NewHostelModal({ onClose, onCreated }) {
   }
 
   return (
-    <Modal onClose={onClose} title="Add a hostel">
+    <Modal onClose={onClose} title="Add a listing">
       <form onSubmit={submit} className="space-y-3">
+        <div role="radiogroup" aria-label="Listing type" className="grid grid-cols-3 gap-2">
+          {CATEGORY_LIST.map((c) => (
+            <button key={c.key} type="button" role="radio" aria-checked={form.category === c.key}
+              onClick={() => setForm((f) => ({ ...f, category: c.key, includes: [] }))}
+              className={`flex flex-col items-center gap-1 rounded-xl border px-2 py-3 text-xs font-medium transition-colors ${
+                form.category === c.key ? "bg-ink text-white border-ink" : "bg-white text-ink/70 border-ink/15 hover:border-rust/40"}`}>
+              <c.icon size={18} /> {c.label}
+            </button>
+          ))}
+        </div>
         <div>
           <label htmlFor="h-name" className="sr-only">Hostel name</label>
-          <input id="h-name" required placeholder="Hostel name" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+          <input id="h-name" required placeholder={`${catOf(form.category).label.replace(/s$/, "")} name`} value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
             className="w-full border border-ink/15 rounded-lg px-4 py-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-rust" />
         </div>
         <div>
@@ -538,7 +551,7 @@ function NewHostelModal({ onClose, onCreated }) {
           <input id="h-area" required placeholder="Area (e.g. Ayeduase)" value={form.area} onChange={(e) => setForm((f) => ({ ...f, area: e.target.value }))}
             className="w-full border border-ink/15 rounded-lg px-4 py-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-rust" />
         </div>
-        <div>
+        {form.category === "hostel" && <div>
           <label htmlFor="h-gender" className="text-xs text-ink/50 block mb-1">Gender policy</label>
           <select id="h-gender" value={form.genderPolicy} onChange={(e) => setForm((f) => ({ ...f, genderPolicy: e.target.value }))}
             className="w-full border border-ink/15 rounded-lg px-4 py-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-rust">
@@ -546,7 +559,7 @@ function NewHostelModal({ onClose, onCreated }) {
             <option value="male">Male</option>
             <option value="female">Female</option>
           </select>
-        </div>
+        </div>}
         <label htmlFor="h-deposit" className="text-xs text-ink/50 block">
           Deposit percentage: <span aria-live="polite">{Math.round(form.depositPct * 100)}%</span>
           <input id="h-deposit" type="range" min="0.1" max="1" step="0.05" value={form.depositPct}
@@ -587,18 +600,24 @@ function NewHostelModal({ onClose, onCreated }) {
   );
 }
 
-function NewRoomModal({ hostelId, existingRoom, onClose, onCreated }) {
+function NewRoomModal({ hostelId, category = "hostel", existingRoom, onClose, onCreated }) {
+  const cat = catOf(category);
+  const [roomTypes, setRoomTypes] = useState([]);
   const isEditing = Boolean(existingRoom);
   const [form, setForm] = useState(
     existingRoom
       ? { roomCode: existingRoom.room_code, roomType: existingRoom.room_type, pricePerYear: existingRoom.price_per_year, bedCount: existingRoom.beds.length, amenities: existingRoom.amenities || [] }
-      : { roomCode: "", roomType: "2-in-1", pricePerYear: "", bedCount: 2, amenities: [] }
+      : { roomCode: "", roomType: "", pricePerYear: "", bedCount: 2, amenities: [] }
   );
   const [error, setError] = useState("");
   const [amenityOptions, setAmenityOptions] = useState([]);
 
   useEffect(() => {
-    api.amenityOptions().then((opts) => setAmenityOptions(opts.roomAmenities)).catch(() => {});
+    api.amenityOptions(category).then((opts) => {
+      setAmenityOptions(opts.roomAmenities);
+      setRoomTypes(opts.roomTypes);
+      setForm((f) => (f.roomType ? f : { ...f, roomType: category === "hostel" ? "2-in-1" : opts.roomTypes[0] }));
+    }).catch(() => {});
   }, []);
 
   function toggleAmenity(item) {
@@ -632,24 +651,21 @@ function NewRoomModal({ hostelId, existingRoom, onClose, onCreated }) {
             className="w-full border border-ink/15 rounded-lg px-4 py-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-rust" />
         </div>
         <div>
-          <label htmlFor="r-type" className="text-xs text-ink/50 block mb-1">Room type</label>
+          <label htmlFor="r-type" className="text-xs text-ink/50 block mb-1">{cat.key === "hostel" ? "Room type" : "Type"}</label>
           <select id="r-type" value={form.roomType} onChange={(e) => setForm((f) => ({ ...f, roomType: e.target.value }))}
             className="w-full border border-ink/15 rounded-lg px-4 py-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-rust">
-            <option>Single</option>
-            <option>2-in-1</option>
-            <option>3-in-1</option>
-            <option>4-in-1</option>
+            {roomTypes.map((t) => <option key={t}>{t}</option>)}
           </select>
         </div>
         <div>
           <label htmlFor="r-price" className="sr-only">Price per year in Ghana cedis</label>
-          <input id="r-price" required type="number" placeholder="Price per year (GHS)" value={form.pricePerYear}
+          <input id="r-price" required type="number" placeholder={cat.key === "storage" ? "Price per storage period (GHS)" : "Price per year (GHS)"} value={form.pricePerYear}
             onChange={(e) => setForm((f) => ({ ...f, pricePerYear: e.target.value }))}
             className="w-full border border-ink/15 rounded-lg px-4 py-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-rust" />
         </div>
         <div>
           <label htmlFor="r-beds" className="sr-only">Number of beds</label>
-          <input id="r-beds" required type="number" min="1" max="6" placeholder="Number of beds" value={form.bedCount}
+          <input id="r-beds" required type="number" min="1" max="6" placeholder={cat.key === "hostel" ? "Number of beds" : `Number of ${cat.spaces} available`} value={form.bedCount}
             disabled={isEditing}
             aria-describedby={isEditing ? "r-beds-hint" : undefined}
             onChange={(e) => setForm((f) => ({ ...f, bedCount: e.target.value }))}

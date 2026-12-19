@@ -2,19 +2,28 @@ import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import AmenityChips from "./AmenityChips.jsx";
 
-const ROOM_TYPES = ["Single", "2-in-1", "3-in-1", "4-in-1"];
 
-export default function FilterPanel({ filters, setFilters, amenityOptions, roommateOptions = {}, onClose }) {
+export default function FilterPanel({ filters, setFilters, amenityOptions, roommateOptions = {}, cat, onClose }) {
   const panelRef = useRef(null);
 
+  // Keep the latest onClose in a ref: the parent passes a new inline function on every
+  // render, and depending on it here re-ran the focus call (jumping the panel to its top)
+  // each time a filter changed. Focus happens once, on open.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
-    panelRef.current?.querySelector("button, input")?.focus();
+    panelRef.current?.focus();
     function onKeyDown(e) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     }
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden"; // page behind must not scroll or reflow
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
 
   function toggleFrom(key, item) {
     setFilters((f) => ({
@@ -37,7 +46,8 @@ export default function FilterPanel({ filters, setFilters, amenityOptions, roomm
         role="dialog"
         aria-modal="true"
         aria-label="Filters"
-        className="bg-paper rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md max-h-[85vh] overflow-y-auto p-6"
+        tabIndex={-1}
+        className="bg-white rounded-t-3xl sm:rounded-3xl shadow-lift w-full sm:max-w-md max-h-[85vh] overflow-y-auto overscroll-contain p-6 outline-none"
       >
         <div className="flex items-center justify-between mb-5">
           <h2 className="font-display text-xl text-ink">Filters</h2>
@@ -48,7 +58,7 @@ export default function FilterPanel({ filters, setFilters, amenityOptions, roomm
 
         <div className="space-y-6">
           <div>
-            <p className="font-display text-sm text-ink mb-2">Price range (₵/year)</p>
+            <p className="font-display text-sm text-ink mb-2">Price range (₵{cat.per})</p>
             <div className="flex items-center gap-2">
               <label htmlFor="f-min" className="sr-only">Minimum price</label>
               <input
@@ -67,9 +77,9 @@ export default function FilterPanel({ filters, setFilters, amenityOptions, roomm
           </div>
 
           <div>
-            <p className="font-display text-sm text-ink mb-2">Room type</p>
+            <p className="font-display text-sm text-ink mb-2">{cat.key === "hostel" ? "Room type" : "Type"}</p>
             <AmenityChips
-              options={ROOM_TYPES}
+              options={amenityOptions.roomTypes || []}
               selected={filters.roomTypes}
               onToggle={(item) => toggleFrom("roomTypes", item)}
             />
@@ -77,7 +87,7 @@ export default function FilterPanel({ filters, setFilters, amenityOptions, roomm
 
           {amenityOptions.hostelAmenities?.length > 0 && (
             <div>
-              <p className="font-display text-sm text-ink mb-2">Hostel amenities</p>
+              <p className="font-display text-sm text-ink mb-2">{cat.key === "hostel" ? "Hostel amenities" : "Amenities"}</p>
               <AmenityChips
                 options={amenityOptions.hostelAmenities}
                 selected={filters.hostelAmenities}
@@ -88,7 +98,7 @@ export default function FilterPanel({ filters, setFilters, amenityOptions, roomm
 
           {amenityOptions.roomAmenities?.length > 0 && (
             <div>
-              <p className="font-display text-sm text-ink mb-2">Room amenities</p>
+              <p className="font-display text-sm text-ink mb-2">{cat.key === "hostel" ? "Room amenities" : "Unit amenities"}</p>
               <AmenityChips
                 options={amenityOptions.roomAmenities}
                 selected={filters.roomAmenities}
@@ -97,7 +107,7 @@ export default function FilterPanel({ filters, setFilters, amenityOptions, roomm
             </div>
           )}
 
-          {roommateOptions.interests?.length > 0 && (
+          {cat.showRoommates && roommateOptions.interests?.length > 0 && (
             <div className="border-t border-ink/10 pt-6">
               <p className="font-display text-base text-ink mb-1">Roommates</p>
               <p className="text-xs text-ink/50 mb-4">
@@ -118,7 +128,7 @@ export default function FilterPanel({ filters, setFilters, amenityOptions, roomm
           )}
         </div>
 
-        <div className="flex gap-2 mt-6 sticky bottom-0 bg-paper pt-3">
+        <div className="flex gap-2 mt-6 sticky bottom-0 bg-white pt-3 -mb-1 pb-1">
           <button
             type="button"
             onClick={clearAll}

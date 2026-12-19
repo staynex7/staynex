@@ -261,3 +261,32 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS sports TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS lifestyle TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS religion TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS share_with_roommates BOOLEAN NOT NULL DEFAULT false;
+
+-- Admin-editable platform settings (service fee, semester date, legal text...).
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Students ask to cancel a booking; an admin approves/rejects. Money is
+-- refunded manually in Paystack, so this records the decision and frees the bed.
+CREATE TABLE IF NOT EXISTS cancellation_requests (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  booking_id UUID NOT NULL REFERENCES bookings(id),
+  student_id UUID NOT NULL REFERENCES users(id),
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+  refund_amount NUMERIC(10,2),
+  admin_note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decided_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uniq_pending_cancellation ON cancellation_requests(booking_id) WHERE status = 'pending';
+
+-- Listing kind: hostel (default), storage (luggage over vacations etc.) or apartment.
+ALTER TABLE hostels ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'hostel';
+DO $$ BEGIN
+  ALTER TABLE hostels ADD CONSTRAINT hostels_category_check CHECK (category IN ('hostel','storage','apartment'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+CREATE INDEX IF NOT EXISTS idx_hostels_category ON hostels(category);
