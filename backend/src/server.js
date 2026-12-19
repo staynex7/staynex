@@ -14,7 +14,7 @@ import waitlistRoutes from "./routes/waitlist.js";
 import managerRoutes from "./routes/manager.js";
 import adminRoutes from "./routes/admin.js";
 import crypto from "crypto";
-import "./services/cloudinaryMedia.js";
+import { testUpload } from "./services/cloudinaryMedia.js";
 import { v2 as cloudinary } from "cloudinary";
 import { ensureAdmin } from "./services/adminBootstrap.js";
 import { query } from "./db/pool.js";
@@ -87,6 +87,7 @@ app.get("/health", async (req, res) => {
       try {
         await cloudinary.api.ping();
         out.cloudinary = "ok";
+        out.upload = await testUpload();
       } catch (e) {
         out.cloudinary = `error: ${e?.error?.message || e?.message || "unknown"}`;
       }
