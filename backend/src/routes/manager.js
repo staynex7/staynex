@@ -422,7 +422,8 @@ router.post("/rooms/:roomId/media", upload.single("file"), async (req, res) => {
   try {
     uploadResult = await uploadRoomMedia(req.file.buffer, resourceType);
   } catch (err) {
-    return res.status(502).json({ error: "Upload to media storage failed. Please try again." });
+    console.error("[cloudinary] upload failed:", err?.http_code, err?.message);
+    return res.status(502).json({ error: `Upload to media storage failed: ${err?.message || "unknown error"}` });
   }
 
   // Store the EAGER (compressed/resized) version, not the original —
@@ -469,7 +470,8 @@ router.post("/hostels/:hostelId/media", upload.single("file"), async (req, res) 
   try {
     uploadResult = await uploadRoomMedia(req.file.buffer, resourceType);
   } catch (err) {
-    return res.status(502).json({ error: "Upload to media storage failed. Please try again." });
+    console.error("[cloudinary] upload failed:", err?.http_code, err?.message);
+    return res.status(502).json({ error: `Upload to media storage failed: ${err?.message || "unknown error"}` });
   }
 
   const url = uploadResult.eager?.[0]?.secure_url || uploadResult.secure_url;

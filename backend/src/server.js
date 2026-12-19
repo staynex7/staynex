@@ -14,6 +14,8 @@ import waitlistRoutes from "./routes/waitlist.js";
 import managerRoutes from "./routes/manager.js";
 import adminRoutes from "./routes/admin.js";
 import crypto from "crypto";
+import "./services/cloudinaryMedia.js";
+import { v2 as cloudinary } from "cloudinary";
 import { ensureAdmin } from "./services/adminBootstrap.js";
 import { query } from "./db/pool.js";
 import { getSettings, getSettingSync } from "./services/settings.js";
@@ -78,7 +80,18 @@ const generalLimiter = rateLimit({
 app.get("/health", async (req, res) => {
   try {
     const admins = (await query("SELECT count(*)::int AS n FROM admins")).rows[0].n;
-    res.json({ ok: true, db: true, adminConfigured: admins > 0 });
+    const out = { ok: true, db: true, adminConfigured: admins > 0 };
+    // /health?deep=1 also checks the Cloudinary credentials (image uploads) with a real API ping.
+    if (req.query.deep) {
+      out.cloudName = process.env.CLOUDINARY_CLOUD_NAME || null;
+      try {
+        await cloudinary.api.ping();
+        out.cloudinary = "ok";
+      } catch (e) {
+        out.cloudinary = `error: ${e?.error?.message || e?.message || "unknown"}`;
+      }
+    }
+    res.json(out);
   } catch (err) {
     res.status(503).json({ ok: false, db: false });
   }

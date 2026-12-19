@@ -102,7 +102,7 @@ async function uploadFile(path, file) {
   try {
     res = await fetch(`${BASE_URL}${path}`, { method: "POST", headers, body: formData });
   } catch (err) {
-    throw new Error("Network issue — check your connection and try again.");
+    throw new Error("Couldn't reach the server for this upload. Check your connection and try again; if it keeps happening the server may be waking up or restarting.");
   }
 
   const data = await res.json().catch(() => ({}));

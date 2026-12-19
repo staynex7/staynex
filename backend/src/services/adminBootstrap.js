@@ -6,9 +6,12 @@ import { query } from "../db/pool.js";
  * Render's Environment tab), so no separate seeding step against the live database is
  * needed. An existing admin's password is only overwritten when ADMIN_RESET_PASSWORD=true.
  */
+// Pasting "value" with the quotes into a hosting dashboard keeps the quotes as part of the value.
+const unquote = (v) => String(v || "").trim().replace(/^(["'])(.*)\1$/, "$2");
+
 export async function ensureAdmin() {
-  const email = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
-  const password = process.env.ADMIN_PASSWORD || "";
+  const email = unquote(process.env.ADMIN_EMAIL).toLowerCase();
+  const password = unquote(process.env.ADMIN_PASSWORD);
   if (!email && !password) {
     console.log("[admin] ADMIN_EMAIL/ADMIN_PASSWORD not set — no admin will be created.");
     return;
@@ -26,7 +29,13 @@ export async function ensureAdmin() {
       await query("UPDATE admins SET password_hash = $1 WHERE id = $2", [await bcrypt.hash(password, 12), existing.id]);
       console.log(`[admin] Reset password for ${email}. Remove ADMIN_RESET_PASSWORD now.`);
     } else {
-      console.log(`[admin] Admin ${email} already exists.`);
+      const row = (await query("SELECT password_hash FROM admins WHERE id = $1", [existing.id])).rows[0];
+      const matches = await bcrypt.compare(password, row.password_hash);
+      console.log(
+        matches
+          ? `[admin] Admin ${email} already exists and ADMIN_PASSWORD matches it.`
+          : `[admin] Admin ${email} already exists with a DIFFERENT password than ADMIN_PASSWORD. Set ADMIN_RESET_PASSWORD=true once to overwrite it.`
+      );
     }
   } catch (err) {
     console.error("[admin] Could not ensure admin (did you run npm run migrate?):", err.message);
