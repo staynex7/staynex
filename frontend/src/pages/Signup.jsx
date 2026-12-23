@@ -110,7 +110,7 @@ export default function Signup({ onAuthed }) {
   return (
     <div className="max-w-sm mx-auto px-6 py-16">
       <h1 className="font-display text-2xl text-ink mb-1">Create an account</h1>
-      <p className="text-sm text-ink/50 mb-6">Managers list hostels for free. Students book rooms.</p>
+      <p className="text-sm text-ink/50 mb-6">Landlords and managers list for free. Residents book rooms.</p>
 
       <div className="flex bg-ink/[0.05] rounded-full p-1 mb-6" role="radiogroup" aria-label="Account type">
         {["student", "manager"].map((r) => (
@@ -120,11 +120,11 @@ export default function Signup({ onAuthed }) {
             role="radio"
             aria-checked={role === r}
             onClick={() => setRole(r)}
-            className={`flex-1 px-3 py-1.5 rounded-full text-xs font-medium capitalize transition-colors outline-none focus-visible:ring-2 focus-visible:ring-rust ${
+            className={`flex-1 px-3 py-1.5 rounded-full text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-rust ${
               role === r ? "bg-white shadow-sm text-ink" : "text-ink/50"
             }`}
           >
-            {r}
+            {r === "student" ? "Resident" : "Landlord/Manager"}
           </button>
         ))}
       </div>

@@ -1,18 +1,29 @@
 import { NavLink } from "react-router-dom";
 import { CATEGORY_LIST } from "../categories.js";
+import { useSiteSettings } from "../hooks/useSiteSettings.js";
+
+// Shown until the admin's tab settings arrive (storage is off by default).
+const DEFAULT_TABS = { hostels: true, selfcontained: true, apartments: true, storage: false };
+const TAB_KEY = { hostel: "hostels", selfcontained: "selfcontained", apartment: "apartments", storage: "storage" };
+export function useVisibleTabs() {
+  const settings = useSiteSettings();
+  const tabs = settings?.tabs || DEFAULT_TABS;
+  return { loaded: !!settings, tabs: CATEGORY_LIST.filter((c) => tabs[TAB_KEY[c.key]]) };
+}
 
 /**
  * Category switcher. Desktop: sticky left rail. Mobile: a scrollable pill bar
  * pinned under the header so the three sections are always one tap away.
  */
 export default function Sidebar() {
+  const { tabs } = useVisibleTabs();
   return (
     <>
       {/* Desktop rail */}
       <aside className="hidden lg:block w-64 shrink-0 border-r border-ink/[0.07] bg-white/50">
         <nav aria-label="Browse by category" className="sticky top-[65px] p-5 space-y-1.5">
           <p className="eyebrow text-ink/40 px-3 pb-2">Browse</p>
-          {CATEGORY_LIST.map((c) => (
+          {tabs.map((c) => (
             <NavLink
               key={c.key} to={c.path} end
               className={({ isActive }) =>
@@ -38,7 +49,7 @@ export default function Sidebar() {
 
       {/* Mobile pills */}
       <nav aria-label="Browse by category" className="lg:hidden sticky top-[57px] z-30 bg-paper/90 backdrop-blur border-b border-ink/[0.07] page-x py-2.5 flex gap-2 overflow-x-auto">
-        {CATEGORY_LIST.map((c) => (
+        {tabs.map((c) => (
           <NavLink
             key={c.key} to={c.path} end
             className={({ isActive }) =>

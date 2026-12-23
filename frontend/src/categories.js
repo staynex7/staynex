@@ -1,4 +1,4 @@
-import { Building2, Package, Home } from "lucide-react";
+import { Building2, Package, Home, DoorClosed } from "lucide-react";
 
 // One source of truth for how each listing kind is named and routed in the UI.
 export const CATEGORIES = {
@@ -6,9 +6,9 @@ export const CATEGORIES = {
     key: "hostel", path: "/", label: "Hostels", icon: Building2,
     blurb: "Beds in student hostels",
     unit: "room", space: "bed", spaces: "beds", per: "/yr", period: "Full year",
-    kicker: "Student housing · 2026/27 academic year",
-    title: "Reserve your room before you set foot on campus.",
-    lead: "Every bed below is live, not a listing someone forgot to update. Browse, pay a deposit, done — no hostel-to-hostel tours required.",
+    kicker: "Hostels near campus",
+    title: "Reserve your room with ease.",
+    lead: "All rooms here are verified.",
     search: "Search hostel or area",
     showGender: true, showRoommates: true,
     empty: "No hostels match that search yet.",
@@ -18,8 +18,8 @@ export const CATEGORIES = {
     blurb: "Keep luggage safe over vacations",
     unit: "unit", space: "slot", spaces: "slots", per: "/period", period: "Storage period",
     kicker: "Vacation & long-term storage",
-    title: "Leave for the break. Your things stay safe.",
-    lead: "Secure, verified storage near campus for trunks, boxes and whole rooms — over the vacation or longer. Reserve a slot online.",
+    title: "Reserve your storage with ease.",
+    lead: "All storage here is verified.",
     search: "Search storage or area",
     showGender: false, showRoommates: false,
     empty: "No storage listings yet. Check back soon.",
@@ -29,13 +29,26 @@ export const CATEGORIES = {
     blurb: "For graduates, interns & more",
     unit: "apartment type", space: "unit", spaces: "units", per: "/yr", period: "Full year",
     kicker: "Graduates · interns · young professionals",
-    title: "Your first place after campus.",
-    lead: "Studios and apartments from verified landlords, for graduates, national service personnel and interns. Reserve with a deposit.",
+    title: "Reserve your apartment with ease.",
+    lead: "All apartments here are verified.",
     search: "Search apartment or area",
     showGender: false, showRoommates: false,
     empty: "No apartments listed yet. Check back soon.",
   },
+  selfcontained: {
+    key: "selfcontained", path: "/self-contained", label: "Self-contained rooms", icon: DoorClosed,
+    blurb: "Everything private, in the room",
+    unit: "room", space: "room", spaces: "rooms", per: "/yr", period: "Full year",
+    kicker: "Private bathroom · private space",
+    title: "Reserve your self-contained room with ease.",
+    lead: "All rooms here are verified.",
+    search: "Search room or area",
+    showGender: true, showRoommates: false,
+    empty: "No self-contained rooms listed yet. Check back soon.",
+  },
 };
 
-export const CATEGORY_LIST = Object.values(CATEGORIES);
+export const CATEGORY_LIST = ["hostel", "selfcontained", "apartment", "storage"].map((k) => CATEGORIES[k]); // sidebar tabs, in order
+// Kinds a landlord can create a listing as. "Self-contained" is a view, not a kind.
+export const LISTING_KINDS = [CATEGORIES.hostel, CATEGORIES.storage, CATEGORIES.apartment];
 export const catOf = (k) => CATEGORIES[k] || CATEGORIES.hostel;

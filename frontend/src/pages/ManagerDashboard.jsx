@@ -1,4 +1,4 @@
-import { catOf, CATEGORY_LIST } from "../categories.js";
+import { catOf, LISTING_KINDS } from "../categories.js";
 import { useEffect, useState, useRef, useId } from "react";
 import { Wrench, Plus, Banknote, X, Trash2, ShieldCheck } from "lucide-react";
 import { api } from "../api/client.js";
@@ -532,7 +532,7 @@ function NewHostelModal({ onClose, onCreated }) {
     <Modal onClose={onClose} title="Add a listing">
       <form onSubmit={submit} className="space-y-3">
         <div role="radiogroup" aria-label="Listing type" className="grid grid-cols-3 gap-2">
-          {CATEGORY_LIST.map((c) => (
+          {LISTING_KINDS.map((c) => (
             <button key={c.key} type="button" role="radio" aria-checked={form.category === c.key}
               onClick={() => setForm((f) => ({ ...f, category: c.key, includes: [] }))}
               className={`flex flex-col items-center gap-1 rounded-xl border px-2 py-3 text-xs font-medium transition-colors ${

@@ -534,6 +534,7 @@ function CancellationCard({ c, onDecided }) {
 /* ------------------------------ Settings ------------------------------ */
 
 const SETTING_GROUPS = [
+  { title: "Visible tabs", hint: "Turn browse tabs on or off for visitors. At least one must stay on.", keys: ["tab_hostels", "tab_selfcontained", "tab_apartments", "tab_storage"] },
   { title: "Money & dates", keys: ["service_fee", "semester_start_date"] },
   { title: "Security", keys: ["auth_rate_limit"] },
   { title: "Support contact", keys: ["support_email", "support_phone"] },
@@ -582,8 +583,16 @@ function SettingsPanel({ onSaved }) {
             const d = data.defs[k];
             return (
               <div key={k}>
-                <label htmlFor={`set-${k}`} className="block text-sm text-ink/70 mb-1">{d.label}</label>
-                {d.type === "longtext" ? (
+                {d.type !== "bool" && <label htmlFor={`set-${k}`} className="block text-sm text-ink/70 mb-1">{d.label}</label>}
+                {d.type === "bool" ? (
+                  <label className="flex items-center gap-3 cursor-pointer select-none">
+                    <input
+                      id={`set-${k}`} type="checkbox" role="switch" className="w-5 h-5 accent-[#1B6FA8]"
+                      checked={form[k] === "true"} onChange={(e) => setForm({ ...form, [k]: String(e.target.checked) })}
+                    />
+                    <span className="text-sm text-ink">{d.label}</span>
+                  </label>
+                ) : d.type === "longtext" ? (
                   <textarea id={`set-${k}`} rows={10} className={inputCls} value={form[k] ?? ""} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
                 ) : (
                   <input

@@ -7,6 +7,15 @@ const router = express.Router();
 
 /** Powers both the manager's amenity checklists and the student filter panel. */
 router.get("/amenity-options", (req, res) => {
+  if (req.query.category === "selfcontained") {
+    // Self-contained view spans hostels + apartments; the "Self-contained" chip is implied there.
+    const h = CATEGORIES.hostel, a = CATEGORIES.apartment;
+    return res.json({
+      hostelAmenities: h.listingAmenities,
+      roomAmenities: h.unitAmenities.filter((x) => x !== "Self-contained"),
+      roomTypes: [...new Set([...h.roomTypes, ...a.roomTypes])],
+    });
+  }
   const c = CATEGORIES[categoryOf(req.query.category)];
   res.json({ hostelAmenities: c.listingAmenities, roomAmenities: c.unitAmenities, roomTypes: c.roomTypes });
 });
@@ -19,20 +28,22 @@ router.get("/roommate-options", (req, res) => res.json(ROOMMATE_OPTIONS));
  * is what a student picking specific must-haves would expect.
  */
 router.get("/", async (req, res) => {
-  const category = categoryOf(req.query.category);
+  // "selfcontained" is a view, not a listing kind: hostel + apartment rooms that are self-contained.
+  const selfContained = req.query.category === "selfcontained";
+  const category = selfContained ? "selfcontained" : categoryOf(req.query.category);
   const { search, gender, minPrice, maxPrice, roomTypes, hostelAmenities, roomAmenities,
     rmInterests, rmSports, rmLifestyle, rmReligion } = req.query;
 
   // Only admin-verified hostels are listed. A manager sees their own listing in their dashboard.
   const conditions = ["h.verified = true"];
-  const params = [category];
-  conditions.push("h.category = $1");
+  const params = [selfContained ? ["hostel", "apartment"] : [category]];
+  conditions.push("h.category = ANY($1::text[])");
 
   if (search) {
     params.push(`%${search}%`);
     conditions.push(`(h.name ILIKE $${params.length} OR h.area ILIKE $${params.length})`);
   }
-  if (category === "hostel" && gender && gender !== "any") {
+  if ((category === "hostel" || selfContained) && gender && gender !== "any") {
     params.push(gender);
     conditions.push(`(h.gender_policy = $${params.length} OR h.gender_policy = 'mixed')`);
   }
@@ -64,8 +75,9 @@ router.get("/", async (req, res) => {
       roomConditions.push(`r2.room_type = ANY($${params.length + roomParams.length}::text[])`);
     }
   }
-  if (roomAmenities) {
-    const list = roomAmenities.split(",").filter(Boolean);
+  if (roomAmenities || selfContained) {
+    const list = String(roomAmenities || "").split(",").filter(Boolean);
+    if (selfContained && !list.includes("Self-contained")) list.push("Self-contained");
     if (list.length) {
       roomParams.push(list);
       roomConditions.push(`r2.amenities @> $${params.length + roomParams.length}::text[]`);

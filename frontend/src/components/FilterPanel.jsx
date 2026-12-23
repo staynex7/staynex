@@ -57,6 +57,20 @@ export default function FilterPanel({ filters, setFilters, amenityOptions, roomm
         </div>
 
         <div className="space-y-6">
+          {(cat.key === "hostel" || cat.key === "apartment") && (
+            <button
+              type="button" aria-pressed={filters.roomAmenities.includes("Self-contained")}
+              onClick={() => toggleFrom("roomAmenities", "Self-contained")}
+              className={`w-full text-left rounded-2xl border px-4 py-3 transition-colors ${
+                filters.roomAmenities.includes("Self-contained") ? "bg-ink text-white border-ink" : "bg-white border-ink/15 hover:border-rust/50"}`}
+            >
+              <span className="block font-display text-sm">Self-contained room</span>
+              <span className={`block text-xs mt-0.5 ${filters.roomAmenities.includes("Self-contained") ? "text-white/70" : "text-ink/50"}`}>
+                Everything private, inside the room
+              </span>
+            </button>
+          )}
+
           <div>
             <p className="font-display text-sm text-ink mb-2">Price range (₵{cat.per})</p>
             <div className="flex items-center gap-2">
@@ -77,7 +91,7 @@ export default function FilterPanel({ filters, setFilters, amenityOptions, roomm
           </div>
 
           <div>
-            <p className="font-display text-sm text-ink mb-2">{cat.key === "hostel" ? "Room type" : "Type"}</p>
+            <p className="font-display text-sm text-ink mb-2">{(cat.key === "hostel" || cat.key === "selfcontained") ? "Room type" : "Type"}</p>
             <AmenityChips
               options={amenityOptions.roomTypes || []}
               selected={filters.roomTypes}
@@ -87,7 +101,7 @@ export default function FilterPanel({ filters, setFilters, amenityOptions, roomm
 
           {amenityOptions.hostelAmenities?.length > 0 && (
             <div>
-              <p className="font-display text-sm text-ink mb-2">{cat.key === "hostel" ? "Hostel amenities" : "Amenities"}</p>
+              <p className="font-display text-sm text-ink mb-2">{(cat.key === "hostel" || cat.key === "selfcontained") ? "Hostel amenities" : "Amenities"}</p>
               <AmenityChips
                 options={amenityOptions.hostelAmenities}
                 selected={filters.hostelAmenities}
@@ -98,9 +112,9 @@ export default function FilterPanel({ filters, setFilters, amenityOptions, roomm
 
           {amenityOptions.roomAmenities?.length > 0 && (
             <div>
-              <p className="font-display text-sm text-ink mb-2">{cat.key === "hostel" ? "Room amenities" : "Unit amenities"}</p>
+              <p className="font-display text-sm text-ink mb-2">{(cat.key === "hostel" || cat.key === "selfcontained") ? "Room amenities" : "Unit amenities"}</p>
               <AmenityChips
-                options={amenityOptions.roomAmenities}
+                options={amenityOptions.roomAmenities.filter((a) => a !== "Self-contained")}
                 selected={filters.roomAmenities}
                 onToggle={(item) => toggleFrom("roomAmenities", item)}
               />

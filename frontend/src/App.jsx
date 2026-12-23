@@ -2,10 +2,10 @@ import { useState, useEffect } from "react";
 import { Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { ListChecks } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import LegalPage from "./pages/LegalPage.jsx";
 import Header from "./components/Header.jsx";
-import Sidebar from "./components/Sidebar.jsx";
+import Sidebar, { useVisibleTabs } from "./components/Sidebar.jsx";
 import Browse from "./pages/Browse.jsx";
 import HostelDetail from "./pages/HostelDetail.jsx";
 import Login from "./pages/Login.jsx";
@@ -30,12 +30,20 @@ function NoIndex() {
   return <Helmet><meta name="robots" content="noindex, nofollow" /></Helmet>;
 }
 
+// A tab the admin has switched off sends visitors to the first tab that is on.
+function TabGate({ category }) {
+  const { loaded, tabs } = useVisibleTabs();
+  if (!loaded) return <Browse category={category} />;
+  if (tabs.some((t) => t.key === category)) return <Browse category={category} />;
+  return <Navigate to={tabs[0]?.path || "/"} replace />;
+}
+
 export default function App() {
   const [user, setUser] = useState(sessionAuth.user);
   const navigate = useNavigate();
   const location = useLocation();
   const isAdminArea = location.pathname.startsWith("/admin");
-  const showSidebar = ["/", "/storage", "/apartments"].includes(location.pathname);
+  const showSidebar = ["/", "/storage", "/apartments", "/self-contained"].includes(location.pathname);
 
   // A 401 anywhere (expired token) clears the session; send them to log in and bring them back.
   useEffect(() => {
@@ -56,9 +64,10 @@ export default function App() {
       {showSidebar && <Sidebar />}
       <main className="flex-1 min-w-0">
         <Routes>
-          <Route path="/" element={<Browse category="hostel" />} />
-          <Route path="/storage" element={<Browse category="storage" />} />
-          <Route path="/apartments" element={<Browse category="apartment" />} />
+          <Route path="/" element={<TabGate category="hostel" />} />
+          <Route path="/self-contained" element={<TabGate category="selfcontained" />} />
+          <Route path="/apartments" element={<TabGate category="apartment" />} />
+          <Route path="/storage" element={<TabGate category="storage" />} />
           <Route path="/hostels/:id" element={<HostelDetail />} />
           <Route path="/login" element={<Login onAuthed={setUser} />} />
           <Route path="/signup" element={<Signup onAuthed={setUser} />} />

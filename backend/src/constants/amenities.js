@@ -9,21 +9,14 @@ export const HOSTEL_AMENITIES = [
   "Generators/Plants",
   "Dry Lines",
   "Water Heater",
-  "Basketball Court",
-  "Gym",
-  "Game/TV Room",
   "CCTV Camera",
-  "Restaurant",
-  "Football Pitch",
-  "Hostel Shuttle",
-  "Eatery",
-  "Washing Machine",
   "Fenced Wall",
 ];
 
 // Per-room — set on each individual room. Deliberately excludes property-wide
 // items like Basketball Court/Gym, per how this was scoped.
 export const ROOM_AMENITIES = [
+  "Self-contained",
   "Private Bathroom",
   "Shared Bathroom",
   "Shared Kitchen",
@@ -33,14 +26,13 @@ export const ROOM_AMENITIES = [
   "Fridge",
   "Study Desk",
   "Bunk Beds",
-  "Television",
 ];
 
 // Storage and apartment listings use their own checklists.
 export const STORAGE_AMENITIES = ["Security", "CCTV Camera", "Fenced Wall", "24/7 Access", "Pickup & Delivery", "Fire Safety", "Insured", "Dry / Pest-proof"];
-export const STORAGE_UNIT_AMENITIES = ["Lockable", "Shelving", "Ground Floor", "Climate Controlled"];
-export const APARTMENT_AMENITIES = ["Security", "CCTV Camera", "Fenced Wall", "WiFi Services", "Generators/Plants", "Water Heater", "Water Tank", "Parking", "Gym", "Gated Compound"];
-export const APARTMENT_UNIT_AMENITIES = ["Furnished", "Private Bathroom", "Kitchen", "Wardrobe", "Balcony/Kitchen", "AC", "Fridge", "Television", "Washing Machine"];
+export const STORAGE_UNIT_AMENITIES = ["Lockable", "Shelving", "Ground Floor"];
+export const APARTMENT_AMENITIES = ["Security", "CCTV Camera", "Fenced Wall", "WiFi Services", "Generators/Plants", "Water Heater", "Water Tank", "Parking"];
+export const APARTMENT_UNIT_AMENITIES = ["Self-contained", "Furnished", "Private Bathroom", "Kitchen", "Wardrobe", "Balcony/Kitchen", "AC", "Fridge"];
 
 /** Strips out anything not on the approved list — never trust client input here. */
 export function sanitizeAmenities(input, allowedList) {

@@ -120,6 +120,7 @@ app.get("/api/settings", async (req, res) => {
   const s = await getSettings();
   res.json({
     serviceFee: s.service_fee, supportEmail: s.support_email, supportPhone: s.support_phone,
+    tabs: { hostels: s.tab_hostels, selfcontained: s.tab_selfcontained, apartments: s.tab_apartments, storage: s.tab_storage },
     terms: s.terms_text, privacy: s.privacy_text, refund: s.refund_text,
   });
 });

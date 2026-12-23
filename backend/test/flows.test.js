@@ -651,3 +651,43 @@ test("admin bootstrap: created from env on boot, never overwrites unless told to
   delete process.env.ADMIN_RESET_PASSWORD; delete process.env.ADMIN_EMAIL; delete process.env.ADMIN_PASSWORD;
   await pool.query("DELETE FROM admins");
 });
+
+test("tab toggles + self-contained view + trimmed amenities", { skip }, async () => {
+  const bcrypt = (await import("bcryptjs")).default;
+  await pool.query("DELETE FROM admins");
+  await pool.query("INSERT INTO admins (email, password_hash) VALUES ('boss@staynex.test', $1)", [await bcrypt.hash("a-long-admin-pass", 4)]);
+  const tok = (await call("POST", "/admin/login", { body: { email: "boss@staynex.test", password: "a-long-admin-pass" } })).data.token;
+
+  // Defaults: storage hidden, the others on.
+  await pool.query("DELETE FROM settings WHERE key LIKE 'tab_%'");
+  const { tabs } = (await call("GET", "/settings")).data;
+  assert.deepEqual(tabs, { hostels: true, selfcontained: true, apartments: true, storage: false });
+
+  // Can't switch every tab off; can switch storage on.
+  assert.equal((await call("PUT", "/admin/settings", { token: tok, body: { tab_hostels: false, tab_selfcontained: false, tab_apartments: false, tab_storage: false } })).status, 400);
+  assert.equal((await call("PUT", "/admin/settings", { token: tok, body: { tab_storage: "maybe" } })).status, 400);
+  assert.equal((await call("PUT", "/admin/settings", { token: tok, body: { tab_storage: true } })).status, 200);
+  assert.equal((await call("GET", "/settings")).data.tabs.storage, true);
+  await call("PUT", "/admin/settings", { token: tok, body: { tab_storage: false } });
+
+  // Amenity lists: uncommon items gone, Self-contained first among room amenities.
+  const o = (await call("GET", "/hostels/amenity-options")).data;
+  assert.equal(o.roomAmenities[0], "Self-contained");
+  for (const x of ["Game/TV Room", "Football Pitch", "Basketball Court", "Gym", "Restaurant", "Eatery", "Hostel Shuttle", "Washing Machine"]) {
+    assert.ok(!o.hostelAmenities.includes(x), x);
+  }
+
+  // Self-contained view: only verified hostel/apartment listings with a self-contained room.
+  const mk = async (name, cat, amenities) => {
+    const hid = (await pool.query("INSERT INTO hostels (manager_id, name, area, verified, category) VALUES ($1,$2,'Ayeduase',true,$3) RETURNING id", [mgr.id, name, cat])).rows[0].id;
+    await pool.query("INSERT INTO rooms (hostel_id, room_code, room_type, price_per_year, amenities) VALUES ($1,'X1',$2,900,$3)", [hid, cat === "hostel" ? "Single" : "Studio", amenities]);
+  };
+  await mk("SC Hall", "hostel", ["Self-contained", "AC"]);
+  await mk("Plain Hall", "hostel", ["AC"]);
+  await mk("SC Studios", "apartment", ["Self-contained"]);
+  const names = (await call("GET", "/hostels?category=selfcontained")).data.map((h) => h.name);
+  assert.ok(names.includes("SC Hall") && names.includes("SC Studios"));
+  assert.ok(!names.includes("Plain Hall"));
+  const withAc = (await call("GET", "/hostels?category=selfcontained&roomAmenities=AC")).data.map((h) => h.name);
+  assert.deepEqual(withAc.filter((n) => n.startsWith("SC ") || n.startsWith("Plain")), ["SC Hall"]);
+});

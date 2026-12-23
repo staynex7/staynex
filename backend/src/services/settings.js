@@ -48,8 +48,12 @@ Passwords are stored hashed and payment card details never touch our servers.
 
 (Starter draft: have a lawyer review and edit before launch, including registration under Ghana's Data Protection Act, 2012.)`;
 
-// type: number | date | text | longtext. Defaults apply until an admin saves a value.
+// type: number | date | text | longtext | bool. Defaults apply until an admin saves a value.
 export const SETTING_DEFS = {
+  tab_hostels: { type: "bool", def: true, label: "Show the Hostels tab" },
+  tab_selfcontained: { type: "bool", def: true, label: "Show the Self-contained rooms tab" },
+  tab_apartments: { type: "bool", def: true, label: "Show the Apartments tab" },
+  tab_storage: { type: "bool", def: false, label: "Show the Storage tab" },
   service_fee: { type: "number", min: 0, max: 1000, def: 50, label: "Service fee (₵, non-refundable)" },
   semester_start_date: { type: "date", def: process.env.SEMESTER_START_DATE || "2026-10-13", label: "Next semester start date" },
   auth_rate_limit: { type: "number", min: 5, max: 500, def: 40, label: "Login/signup attempts per IP per 15 min" },
@@ -65,6 +69,7 @@ let loadedAt = 0;
 
 function parse(key, raw) {
   const d = SETTING_DEFS[key];
+  if (d.type === "bool") return raw === "true";
   return d.type === "number" ? Number(raw) : raw;
 }
 
@@ -94,7 +99,10 @@ export function validateSettings(input) {
   for (const [k, v] of Object.entries(input || {})) {
     const d = SETTING_DEFS[k];
     if (!d) return { error: `Unknown setting: ${k}` };
-    if (d.type === "number") {
+    if (d.type === "bool") {
+      if (!["true", "false", true, false].includes(v)) return { error: `${d.label} must be true or false.` };
+      values[k] = String(v);
+    } else if (d.type === "number") {
       const n = Number(v);
       if (v === "" || !Number.isFinite(n) || n < d.min || n > d.max) return { error: `${d.label} must be a number between ${d.min} and ${d.max}.` };
       values[k] = String(n);
@@ -106,6 +114,13 @@ export function validateSettings(input) {
       if (s.length > d.max) return { error: `${d.label} is too long (max ${d.max} characters).` };
       values[k] = s;
     }
+  }
+  // At least one tab must stay visible, or the site would have nothing to browse.
+  const tabKeys = Object.keys(SETTING_DEFS).filter((k) => k.startsWith("tab_"));
+  if (tabKeys.some((k) => k in values)) {
+    const merged = {};
+    for (const k of tabKeys) merged[k] = k in values ? values[k] === "true" : getSettingSync(k);
+    if (!tabKeys.some((k) => merged[k])) return { error: "At least one tab must stay visible." };
   }
   return { values };
 }
